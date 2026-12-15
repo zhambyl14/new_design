@@ -1,0 +1,67 @@
+/* «История сотрудника» (ТЗ стр. 5-10) */
+.eh-head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 14px 16px; border-radius: var(--r-card); background: linear-gradient(135deg, var(--route-soft), var(--arrive-soft)); margin-bottom: 14px; animation: up var(--t3) var(--ease) both; }
+.eh-who { min-width: 200px; flex: 1; }
+.eh-who h3 { margin: 0 0 6px; font-size: 18px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.eh-id { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.eh-fired { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: var(--alarm-soft); color: var(--alarm); }
+.eh-kv { display: grid; grid-template-columns: auto auto; gap: 3px 10px; margin: 0; font-size: 12.5px; }
+.eh-kv dt { color: var(--ink-3); }
+.eh-kv dd { margin: 0; }
+.eh-tabs { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.eh-locked { opacity: .55; display: inline-flex; align-items: center; gap: 4px; }
+.eh-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.eh-bar label { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink-2); }
+.eh-bar .input { width: 118px; }
+.eh-tz { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--ink-3); padding: 3px 9px; border-radius: 99px; background: var(--surface-2); }
+.eh-tz.r { margin-left: auto; }
+.eh-ev { display: flex; align-items: baseline; gap: 8px; }
+.eh-ev b { font-variant-numeric: tabular-nums; }
+.eh-ev.in b { color: var(--arrive); }
+.eh-ev.out b { color: var(--alarm); }
+.eh-ev small { color: var(--ink-3); }
+.eh-cam { border: 0; background: var(--surface-2); border-radius: 6px; padding: 3px 5px; color: var(--ink-2); cursor: pointer; transition: transform var(--t2) var(--ease); }
+.eh-cam:hover { transform: translateY(-1px); color: var(--route); }
+.eh-tl { margin-bottom: 14px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); }
+.eh-tl-hd, .eh-tl-r { display: grid; grid-template-columns: 44px 1fr; align-items: center; gap: 8px; font-size: 11.5px; color: var(--ink-3); }
+.eh-tl-hd > div { display: flex; justify-content: space-between; }
+.eh-tl-r { margin-top: 4px; animation: up var(--t3) var(--ease) both; animation-delay: calc(var(--i) * 40ms); }
+.eh-tl-t { position: relative; height: 12px; border-radius: 6px; background: color-mix(in srgb, var(--ink-3) 18%, transparent); overflow: hidden; }
+.eh-tl-t i { position: absolute; top: 0; bottom: 0; border-radius: 6px; background: var(--grad, linear-gradient(90deg, var(--route), var(--arrive))); }
+.eh-sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.eh-sum > div { padding: 10px 14px; border-radius: 12px; background: var(--surface-2); display: flex; flex-direction: column; gap: 3px; transition: transform var(--t2) var(--ease); }
+.eh-sum > div:hover { transform: translateY(-2px); }
+.eh-sum small { color: var(--ink-3); }
+.eh-sum b { font-size: 20px; }
+.eh-chart { display: flex; align-items: flex-end; gap: 6px; height: 96px; margin-bottom: 14px; padding: 8px 10px 0; border-radius: 12px; background: var(--surface-2); }
+.eh-bar-c { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; }
+.eh-bar-c i { width: 100%; max-width: 28px; height: var(--h); min-height: 2px; border-radius: 6px 6px 2px 2px; background: var(--grad, linear-gradient(var(--route), var(--arrive))); transform-origin: bottom; animation: ehgrow var(--t4) var(--ease) both; animation-delay: calc(var(--i) * 40ms); }
+.eh-bar-c small { font-size: 10px; color: var(--ink-3); }
+@keyframes ehgrow { from { transform: scaleY(0); } }
+.eh-foot { margin-top: 10px; text-align: right; color: var(--ink-2); }
+.eh-st { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 99px; background: var(--surface-2); white-space: nowrap; }
+.eh-st.rw { background: color-mix(in srgb, #f97316 18%, transparent); color: #c2410c; }
+.eh-st.an { background: var(--arrive-soft); color: var(--arrive); }
+tr.eh-r-rw td:first-child { box-shadow: inset 3px 0 0 #f97316; }
+tr.eh-r-an td:first-child { box-shadow: inset 3px 0 0 var(--arrive); }
+
+tr.eh-r-rw td { background: color-mix(in srgb, #f97316 7%, transparent); }
+tr.eh-r-an td { background: color-mix(in srgb, var(--arrive) 7%, transparent); }
+@media (max-width: 1100px) { .eh-kv { grid-template-columns: auto 1fr; } .eh-bar .input { width: 104px; } }
+
+/* неоспоримые удержания, контекст ±10 мин, экспорт */
+tr.eh-r-fin td { background: color-mix(in srgb, var(--alarm) 9%, transparent); }
+tr.eh-r-fin td:first-child { box-shadow: inset 4px 0 0 var(--alarm); }
+.eh-final { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 99px; color: var(--alarm); background: var(--alarm-soft); white-space: nowrap; }
+.eh-legend { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--alarm); padding: 3px 9px; border-radius: 99px; background: var(--alarm-soft); }
+.eh-ctxbtn { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line-2); background: var(--surface-2); color: var(--ink-2); border-radius: 99px; padding: 2px 10px; font: inherit; font-size: 12px; cursor: pointer; transition: transform var(--t2) var(--ease), background var(--t2); }
+.eh-ctxbtn:hover { transform: translateY(-1px); background: var(--hover); }
+.eh-ctxbtn.on { color: var(--route); border-color: var(--route); }
+.eh-ctxrow > td { padding: 0 !important; background: var(--surface-2); }
+.eh-ctx { padding: 10px 14px 12px 22px; display: grid; gap: 8px; animation: up var(--t3) var(--ease) both; }
+.eh-ctx-h { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink-2); font-weight: 600; }
+.eh-self { margin-left: 6px; font-size: 11px; padding: 1px 7px; border-radius: 99px; background: color-mix(in srgb, #eab308 28%, transparent); }
+tr.eh-r-self td { background: color-mix(in srgb, #eab308 14%, transparent); }
+.eh-exp[hidden] { display: none; }
+.eh-bar .select { min-width: 150px; }
+.eh-stc { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.eh-view td.num { white-space: nowrap; }

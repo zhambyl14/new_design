@@ -1,0 +1,90 @@
+/* Паспорт тары */
+.tpass { margin-bottom: 14px; overflow: hidden; }
+.tp-h { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; justify-content: space-between; }
+.tp-ttl { display: flex; align-items: center; gap: 8px; }
+.tp-demo { font-size: 11px; color: var(--ink-3); background: var(--surface-3); border-radius: 99px; padding: 2px 8px; }
+.tp-num { color: var(--ink-2); font-size: 13px; }
+.tp-type { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tp-abbr { font-weight: 800; letter-spacing: .04em; padding: 5px 12px; border-radius: 10px; color: #fff; background: var(--grad); box-shadow: var(--shadow); animation: up var(--t3) var(--ease) both; }
+.tp-abbr.t-CON { background: linear-gradient(135deg, #0891b2, #2563eb); }
+.tp-abbr.t-BOX { background: linear-gradient(135deg, #ea580c, #f59e0b); }
+.tp-abbr.t-MPB { background: linear-gradient(135deg, #9333ea, #db2777); }
+.tp-abbr.t-PLT { background: linear-gradient(135deg, #16a34a, #0891b2); }
+.tp-tname { display: grid; line-height: 1.2; }
+.tp-tname small, .tp-mut { color: var(--ink-3); font-size: 12px; }
+.tp-body { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 1fr); gap: 14px; padding: 10px 14px; }
+@media (max-width: 1100px) { .tp-body { grid-template-columns: 1fr 1fr; } .tp-life { grid-column: 1 / -1; } .tp-tl { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); } .tp-tl li { grid-template-columns: 16px 1fr; } .tp-tl li small { grid-column: 2; } .tp-tl li:not(:last-child)::before { display: none; } }
+@media (max-width: 760px) { .tp-body { grid-template-columns: 1fr; } }
+.tp-stats { display: grid; gap: 6px; }
+.tp-s { background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; display: grid; gap: 2px; transition: transform var(--t2) var(--ease), box-shadow var(--t2) var(--ease); }
+.tp-s:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
+.tp-s small { color: var(--ink-3); font-size: 11.5px; }
+.tp-row { display: flex; align-items: baseline; gap: 6px; color: var(--ink-2); font-size: 13px; }
+.tp-big { font-size: 20px; line-height: 1; color: var(--ink); font-variant-numeric: tabular-nums; }
+.tp-gauge { height: 8px; border-radius: 99px; background: var(--surface-3); overflow: hidden; }
+.tp-gauge i { display: block; height: 100%; width: 0; background: var(--grad); border-radius: inherit; transition: width 900ms var(--ease); }
+.tp-gauge.on i { width: var(--w); }
+.tp-verdict { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 99px; width: fit-content; }
+.tp-verdict.v-all { color: var(--alarm); background: var(--alarm-soft); }
+.tp-verdict.v-part { color: #b45309; background: light-dark(#fef3c7, #3a2e12); }
+.tp-verdict.v-no { color: var(--arrive); background: var(--arrive-soft); }
+.tp-info { display: grid; align-content: start; gap: 5px; }
+.tp-carr { all: unset; cursor: pointer; font-weight: 700; border-bottom: 1px dashed var(--ink-3); }
+.tp-carr:focus-visible { outline: 2px solid var(--route); }
+.tp-s .tp-sub { display: none; }
+.tp-kv { display: grid; gap: 2px; }
+.tp-kv small { color: var(--ink-3); font-size: 11.5px; }
+.tp-kv > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.tp-link { display: inline-flex; align-items: center; gap: 4px; color: var(--route); font-weight: 600; text-decoration: none; }
+.tp-link:hover { text-decoration: underline; }
+.tp-life { display: grid; align-content: start; gap: 8px; }
+.tp-lt { color: var(--ink-3); font-size: 11.5px; }
+.tp-tl { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.tp-tl li { position: relative; display: grid; grid-template-columns: 16px 1fr auto; gap: 8px; align-items: center; padding: 3px 0; animation: up var(--t3) var(--ease) both; animation-delay: calc(var(--i) * 60ms); }
+.tp-tl li i { width: 10px; height: 10px; border-radius: 50%; background: var(--route); box-shadow: 0 0 0 3px var(--route-soft, transparent); z-index: 1; justify-self: center; }
+.tp-tl li:not(:last-child)::before { content: ''; position: absolute; left: 7.5px; top: 50%; height: 100%; width: 2px; background: var(--line); }
+.tp-tl li.last i { background: var(--arrive); box-shadow: 0 0 0 3px var(--arrive-soft); }
+.tp-tl small { color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.tp-more { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--t3) var(--ease); }
+.tp-more.open { grid-template-rows: 1fr; }
+.tp-more-in { overflow: hidden; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; padding: 0 16px; }
+.tp-more.open .tp-more-in { padding: 4px 16px 12px; }
+.tp-f { display: flex; justify-content: center; padding: 4px 0 8px; border-top: 1px solid var(--line); }
+.tp-tog svg { transition: transform var(--t2) var(--ease); }
+.tp-tog[aria-expanded="true"] svg { transform: rotate(180deg); }
+
+/* ТЗ стр. 5: ввод тары, вкладки наполнения / ПЛ / декларации */
+.tp-ttl { flex-wrap: wrap; }
+.tp-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tp-fl { position: relative; display: inline-flex; align-items: center; }
+.tp-fl svg { position: absolute; left: 10px; color: var(--ink-3); pointer-events: none; }
+.tp-in { height: 32px; width: 170px; padding-left: 32px; font-variant-numeric: tabular-nums; }
+.tp-abbr.sm { font-size: 11px; padding: 2px 8px; border-radius: 7px; box-shadow: none; animation: none; }
+.tp-tabs { padding: 4px 14px 0; border-top: 1px solid var(--line); }
+.tp-panel { padding: 10px 14px 14px; }
+.tp-sec { display: grid; gap: 10px; animation: up var(--t3) var(--ease) both; }
+.tp-sbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; font-size: 13px; color: var(--ink-2); }
+.tp-sc { display: inline-block; white-space: nowrap; }
+.tp-sc i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; background: var(--arrive); margin-right: 6px; }
+.tp-sc.wo i { background: var(--alarm); }
+.tp-sc.wo { color: var(--alarm); }
+.tp-wo td { background: var(--alarm-soft); }
+.tp-wo td:first-child { box-shadow: inset 3px 0 0 var(--alarm); }
+.tp-cov td { background: var(--arrive-soft); }
+.tp-st { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 99px; background: var(--surface-3); color: var(--ink-2); white-space: nowrap; }
+.tp-st.s-lost { color: var(--alarm); background: var(--alarm-soft); }
+.tp-st.s-pvz, .tp-st.s-sold { color: var(--arrive); background: var(--arrive-soft); }
+.tp-ord { font-size: 12px; color: var(--ink-3); }
+.tp-ord.on { color: var(--route); font-weight: 600; }
+.tp-lostn { color: var(--alarm); }
+.tp-plh { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.tp-plc { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
+.tp-plc small { width: 100%; color: var(--ink-3); font-size: 11.5px; }
+.tp-route { list-style: none; margin: 0; padding: 4px 0; display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; }
+.tp-route li { position: relative; display: grid; gap: 2px; padding: 8px 14px 8px 40px; min-width: 190px; flex: 1 1 190px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; margin-right: 22px; animation: up var(--t3) var(--ease) both; animation-delay: calc(var(--i) * 90ms); }
+.tp-route li:last-child { margin-right: 0; }
+.tp-route li:not(:last-child)::after { content: ''; position: absolute; right: -22px; top: 50%; width: 22px; height: 2px; background: linear-gradient(90deg, var(--route), var(--arrive)); }
+.tp-route li > i { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; }
+.tp-route small { color: var(--ink-3); font-size: 11.5px; }
+@media (max-width: 1100px) { .tp-in { width: 130px; } .tp-route li { flex-basis: 100%; margin: 0 0 14px; } .tp-route li:not(:last-child)::after { display: none; } }
+.tp-sec td.num, .tp-sec td .code { white-space: nowrap; }

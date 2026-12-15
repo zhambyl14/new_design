@@ -1,0 +1,52 @@
+/* iMag Платформа · глобальный слой: поповеры, таблицы без горизонтального скролла. (Плавающих окон больше нет — сущности открываются в новой вкладке.) */
+
+/* ---------- Popover (core.popover) ---------- */
+.pop {
+  position: fixed; left: 0; top: 0; z-index: 400; max-width: min(420px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow: auto;
+  border-radius: 14px; border: 1px solid var(--line-2); background: color-mix(in oklab, var(--canvas) 94%, transparent);
+  backdrop-filter: blur(18px) saturate(1.2); box-shadow: 0 2px 6px var(--sh-a), 0 22px 48px -18px var(--sh-b); color: var(--ink);
+  font-size: 13px; will-change: transform, opacity; animation: pop-in 150ms var(--ease) both; transform-origin: var(--pox, 50%) var(--poy, 0);
+}
+.pop.is-out { animation: pop-out 110ms var(--ease) both; pointer-events: none; }
+@keyframes pop-in { from { opacity: 0; transform: translate(var(--px, 0), var(--py, 0)) scale(.96); } to { opacity: 1; transform: translate(var(--px, 0), var(--py, 0)); } }
+@keyframes pop-out { from { opacity: 1; transform: translate(var(--px, 0), var(--py, 0)); } to { opacity: 0; transform: translate(var(--px, 0), var(--py, 0)) scale(.97); } }
+.pop-menu { display: flex; flex-direction: column; padding: 5px; min-width: 190px; }
+.pop-menu > button, .pop-menu > a {
+  display: flex; align-items: center; gap: 9px; padding: 8px 10px; border: 0; border-radius: 9px; background: none; color: var(--ink);
+  font: inherit; text-align: left; cursor: pointer; text-decoration: none; white-space: nowrap;
+}
+.pop-menu > button:hover, .pop-menu > a:hover { background: var(--hover); }
+.pop-menu > .sep { height: 1px; margin: 4px 6px; background: var(--line); }
+.pop-menu svg { color: var(--ink-3); flex: none; }
+
+/* ---------- Деньги ---------- */
+.money { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.money .cc { color: var(--ink-3); font-size: .86em; letter-spacing: .02em; }
+
+/* ---------- Таблицы: никогда без горизонтального скролла ---------- */
+.tbl-wrap { max-width: 100%; overflow-x: hidden !important; }
+.tbl-wrap > .tbl, .tbl { width: 100% !important; max-width: 100%; table-layout: auto; min-width: 0 !important; }
+.tbl td, .tbl th { overflow-wrap: break-word; word-break: normal; min-width: 0; }
+.tbl td { white-space: normal !important; }
+.tbl td.num, .tbl td.nw, .tbl td .date { white-space: nowrap !important; }
+.tbl td .date { display: inline-flex; flex-direction: column; gap: 1px; line-height: 1.25; }
+.tbl td .date b { font-weight: 600; }
+.tbl td .date .t { color: var(--ink-3); font-size: .92em; }
+.tbl col.col-off { visibility: collapse; }
+.tbl td .code, .tbl td .code a, .tbl td .mx { overflow-wrap: break-word; word-break: normal; }
+
+/* панель инструментов таблицы: «Столбцы» + счётчик фильтров (.tf-tools — drill.css) */
+.tf-cols-b { opacity: .75; gap: 6px; }
+.tf-cols-b:hover, .tf-cols-b.is-open { opacity: 1; }
+.tf-cols-b.has-auto::after { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--route); }
+.tf-menu { display: flex; flex-direction: column; gap: 1px; padding: 6px; min-width: 210px; max-height: 360px; overflow: auto; }
+.tf-menu label { display: flex; align-items: center; gap: 9px; padding: 6px 9px; border-radius: 8px; cursor: pointer; }
+.tf-menu label:hover { background: var(--hover); }
+.tf-menu input { accent-color: var(--route); margin: 0; }
+.tf-menu .tf-auto { color: var(--ink-3); font-size: 11px; margin-left: auto; }
+.tf-menu .tf-hd { padding: 4px 9px 6px; font-size: 11px; color: var(--ink-3); text-transform: uppercase; letter-spacing: .06em; }
+.tf-menu > .btn { margin-top: 4px; align-self: flex-start; }
+/* скрытые столбцы (вручную / авто) и «тесный» режим */
+.tbl .col-h { display: none !important; }
+.tbl-tight .tbl td, .tbl-tight .tbl th { padding-left: 8px !important; padding-right: 8px !important; font-size: 12px; }
+.tbl-tight .tbl td.num, .tbl-tight .tbl td.nw, .tbl-tight .tbl td .date { white-space: normal !important; }
