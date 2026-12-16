@@ -45,6 +45,10 @@ function accountsTable(T, S, repaint) {
     .sort((a, b) => D.ROLES[b.role].lvl - D.ROLES[a.role].lvl || a.name.localeCompare(b.name, 'ru'));
   const rows = list.map((p, i) => {
     const boss = p.boss ? byId[p.boss] : null;
+    const grantedBy = p.grantedBy || 'Ахметов Пётр Олегович · ID 1000001';
+    const grantedAt = p.grantedAt || '15.12.2026 09:42';
+    const auditBy = h('span.rl-audit', h('b', grantedBy.split(' · ')[0]), h('small', grantedBy.split(' · ')[1] || ''));
+    const auditAt = h('span.rl-audit', h('b', grantedAt.split(' ')[0]), h('small', grantedAt.split(' ').slice(1).join(' ')));
     return h(
       'tr',
       { style: { '--i': Math.min(i, 14) } },
@@ -53,13 +57,15 @@ function accountsTable(T, S, repaint) {
       h('td', roleChip(p.role)),
       h('td', h('span.rl-c', flag(p.cc), ' ', D.COUNTRIES[p.cc] || p.cc)),
       h('td', boss ? h('a.rl-boss', { href: '#/emp/' + encodeURIComponent(boss.id) }, boss.name) : h('span.muted', '—')),
+      h('td', auditBy),
+      h('td', auditAt),
       h('td.rl-act', h('button.btn.btn-sm', { type: 'button', on: { click: () => (isAdmin() ? accountModal({ mode: 'edit', person: p }, repaint) : denyModal()) } }, icon('user', 13), 'Редактировать')),
     );
   });
   return h(
     'table.rl-tbl',
-    h('thead', h('tr', ['Сотрудник', 'ID', 'Роль', 'Страна принадлежности', 'Руководитель', ''].map((x) => h('th', x)))),
-    h('tbody', rows.length ? rows : h('tr', h('td', { colSpan: 6 }, h('p.muted.rl-empty', 'Никого не найдено')))),
+    h('thead', h('tr', ['Сотрудник', 'ID', 'Роль', 'Страна принадлежности', 'Руководитель', 'Доступ выдал', 'Дата изменения', ''].map((x) => h('th', x)))),
+    h('tbody', rows.length ? rows : h('tr', h('td', { colSpan: 8 }, h('p.muted.rl-empty', 'Никого не найдено')))),
   );
 }
 
@@ -80,10 +86,81 @@ function accountsTab(T, S, repaint) {
         'div.rl-bar-r',
         h('button.btn', { type: 'button', on: { click: () => (isAdmin() ? accountModal({ mode: 'edit' }, repaint) : denyModal()) } }, icon('user', 14), 'Редактировать учётную запись'),
         h('button.btn.btn-primary', { type: 'button', on: { click: () => (isAdmin() ? accountModal({ mode: 'create' }, repaint) : denyModal()) } }, icon('plus', 14), 'Создать учётную запись'),
+        h('button.btn', { type: 'button', on: { click: () => (isAdmin() ? bulkImportModal(repaint) : denyModal()) } }, icon('upload', 14), 'Импорт Excel / CSV'),
       ),
     ),
     h('div.card-b.rl-scroll', accountsTable(T, S, repaint)),
   );
+}
+
+async function readImportFile(file) {
+  if (!file.name.toLowerCase().endsWith('.xlsx')) {
+    const text = (await file.text()).replace(/^\uFEFF/, '');
+    const lines = text.split(/\r?\n/).filter((x) => x.trim());
+    const sep = lines[0]?.includes('\t') ? '\t' : lines[0]?.includes(';') ? ';' : ',';
+    return lines.map((line) => {
+      const out = []; let value = ''; let quoted = false;
+      for (let i = 0; i < line.length; i++) { const c = line[i]; if (c === '"' && line[i + 1] === '"' && quoted) { value += '"'; i++; } else if (c === '"') quoted = !quoted; else if (c === sep && !quoted) { out.push(value.trim()); value = ''; } else value += c; }
+      out.push(value.trim()); return out;
+    });
+  }
+  const buf = await file.arrayBuffer();
+  const dv = new DataView(buf); const bytes = new Uint8Array(buf);
+  let eocd = -1;
+  for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65558); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error('Не удалось прочитать структуру XLSX');
+  const count = dv.getUint16(eocd + 10, true); let ptr = dv.getUint32(eocd + 16, true); const files = {};
+  for (let i = 0; i < count; i++) {
+    if (dv.getUint32(ptr, true) !== 0x02014b50) break;
+    const method = dv.getUint16(ptr + 10, true), size = dv.getUint32(ptr + 24, true), nl = dv.getUint16(ptr + 28, true), el = dv.getUint16(ptr + 30, true), cl = dv.getUint16(ptr + 32, true), off = dv.getUint32(ptr + 42, true);
+    const name = new TextDecoder().decode(bytes.slice(ptr + 46, ptr + 46 + nl));
+    if (/^(xl\/sharedStrings\.xml|xl\/worksheets\/sheet\d+\.xml)$/.test(name)) {
+      const lo = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true); let data = bytes.slice(lo, lo + size);
+      if (method === 8) data = new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+      files[name] = new DOMParser().parseFromString(new TextDecoder().decode(data), 'application/xml');
+    }
+    ptr += 46 + nl + el + cl;
+  }
+  const strings = [...(files['xl/sharedStrings.xml']?.getElementsByTagName('si') || [])].map((si) => [...si.getElementsByTagName('t')].map((t) => t.textContent || '').join(''));
+  const sheet = Object.entries(files).find(([k]) => k.startsWith('xl/worksheets/sheet'))?.[1];
+  if (!sheet) throw new Error('В книге не найден лист с данными');
+  const colNo = (ref) => [...ref.match(/^[A-Z]+/i)[0].toUpperCase()].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1;
+  return [...sheet.getElementsByTagName('row')].map((row) => {
+    const out = [];
+    for (const cell of row.children) if (cell.tagName === 'c') { const v = cell.getElementsByTagName('v')[0]?.textContent || ''; out[colNo(cell.getAttribute('r') || 'A1')] = cell.getAttribute('t') === 's' ? (strings[Number(v)] || '') : cell.getAttribute('t') === 'inlineStr' ? cell.getElementsByTagName('t')[0]?.textContent || '' : v; }
+    return out.map((x) => String(x || '').trim());
+  });
+}
+
+function bulkImportModal(done) {
+  const back = h('div.tkd-back');
+  const box = h('div.tkd.rl-modal.rl-import', { role: 'dialog', 'aria-modal': 'true' });
+  const rows = [];
+  let error = '';
+  const close = () => back.remove();
+  const repaint = () => {
+    const ids = new Set();
+    rows.forEach((r) => { r.duplicate = ids.has(r.id) || !!D.team().all.find((p) => String(p.id) === String(r.id)); ids.add(r.id); r.valid = /^\d{4,12}$/.test(r.id) && !!r.name.trim() && !!D.COUNTRIES[r.cc] && !!D.ROLES[r.role] && !r.duplicate; });
+    const preview = rows.length ? h('div.rl-import-list', rows.map((r, i) => h('div.rl-import-row' + (!r.valid ? '.invalid' : ''),
+      h('input.input', { value: r.id, 'aria-label': 'ID', on: { change: (e) => { r.id = e.target.value.trim(); repaint(); } } }),
+      h('input.input', { value: r.name, 'aria-label': 'ФИО', on: { change: (e) => { r.name = e.target.value; repaint(); } } }),
+      h('select.select', { value: r.role, 'aria-label': 'Роль', on: { change: (e) => { r.role = e.target.value; repaint(); } } }, D.ROLE_ORDER.map((k) => h('option', { value: k, selected: k === r.role }, D.ROLES[k].short))),
+      h('select.select', { value: r.cc, 'aria-label': 'Страна', on: { change: (e) => { r.cc = e.target.value; repaint(); } } }, Object.entries(D.COUNTRIES).map(([k, n]) => h('option', { value: k, selected: k === r.cc }, n))),
+      h('span.rl-import-state' + (r.valid ? '.ok' : '.bad'), r.duplicate ? 'ID уже есть / повторяется' : r.valid ? 'Готово' : 'Проверьте поля'),
+      h('button.btn.btn-sm.btn-ghost', { type: 'button', title: 'Удалить строку', on: { click: () => (rows.splice(i, 1), repaint()) } }, icon('x', 14))))) : h('p.muted', 'Выбери CSV/TSV файл. Учётки появятся только после подтверждения импорта.');
+    fill(box, h('h3', icon('upload', 18), 'Предпросмотр импорта'), h('p.muted.rl-sub', 'Поддерживаются XLSX и CSV. Колонки: ID, ФИО, роль, страна. Строкаларды тексеріп, түзетіп не өшіріп болған соң ғана «Создать» басыңыз.'), h('input.input', { type: 'file', accept: '.xlsx,.csv,.tsv,.txt', on: { change: async (e) => {
+      const file = e.target.files?.[0]; if (!file) return;
+      let matrix; try { matrix = await readImportFile(file); } catch (err) { error = err.message || 'Не удалось прочитать файл'; repaint(); return; }
+      const first = (matrix[0] || []).map((x) => String(x || '').toLowerCase());
+      const header = first.some((x) => /id|фио|name|role|роль|страна|country/.test(x));
+      const index = (rx, fallback) => { const i = first.findIndex((x) => rx.test(x)); return i >= 0 ? i : fallback; };
+      rows.splice(0);
+      matrix.slice(header ? 1 : 0).forEach((c) => { const id = String(c[index(/^id$|employee.?id/,0)] || '').trim(); const name = String(c[index(/фио|name|full.?name/,1)] || '').trim(); const rawRole = String(c[index(/role|роль/,2)] || 'lin').toLowerCase().trim(); const roleMap = { specialist:'lin', линейный:'lin', 'специалист ревизии':'lin', старший:'senior', 'старший специалист':'senior', 'старший специалист ревизии':'senior', куратор:'curator', заместитель:'deputy', 'заместитель руководителя':'deputy', руководитель:'head', 'руководитель ревизии':'head' }; const role = D.ROLES[rawRole] ? rawRole : roleMap[rawRole] || rawRole; const rawCc = String(c[index(/страна|country|контур/,3)] || D.contour()).toLowerCase().trim(); const ccMap = { беларусь:'by', казахстан:'kz', россия:'ru', кыргызстан:'kg', армения:'am', узбекистан:'uz', таджикистан:'tj', грузия:'ge' }; const cc = ccMap[rawCc] || rawCc; if (id || name) rows.push({ id, name, role, cc }); });
+      error = '';
+      repaint();
+    } } }), error ? h('p.rl-hint.warn', error) : null, preview, h('div.tkd-f.rl-foot', h('span.rl-sp'), h('button.btn', { type: 'button', on: { click: close } }, 'Закрыть'), h('button.btn.btn-primary', { type: 'button', disabled: !rows.length || rows.some((r) => !r.valid), on: { click: () => { rows.forEach((r) => D.saveAccount(r)); toast(`Импортировано учётных записей: ${rows.length}`, 'ok'); close(); done?.(); } } }, `Создать ${rows.length} учёток`)));
+  };
+  back.append(box); document.body.append(back); repaint();
 }
 
 // ---------- модальное окно создания / редактирования ----------
@@ -268,6 +345,35 @@ function cell(a, role, svcOpen, admin) {
   );
 }
 
+function addRole() {
+  const label = window.prompt('Название новой роли');
+  if (!label?.trim()) return;
+  const id = `custom_${Date.now().toString(36)}`;
+  const inherits = window.prompt('Наследовать доступы роли: lin, senior, curator, deputy или head', 'lin') || 'lin';
+  if (!D.ROLES[inherits]) return toast('Укажите существующую роль для наследования', '');
+  const role = { id, label: label.trim(), short: label.trim(), color: 'var(--route)', lvl: D.ROLES[inherits].lvl, inherits };
+  D.ROLES[id] = role;
+  D.ROLE_ORDER.push(id);
+  D.ACCESS.forEach((a) => { a[id] = D.roleValue(a.k, inherits); });
+  localStorage.setItem('imag-hub-custom-roles', JSON.stringify([...JSON.parse(localStorage.getItem('imag-hub-custom-roles') || '[]'), role]));
+  toast(`Роль «${role.label}» создана`, 'ok');
+}
+
+function addAccessType() {
+  const service = window.prompt('Ключ сервиса, куда добавить доступ:\n' + D.SERVICES.map((s) => `${s.k} — ${s.label}`).join('\n'), 'emp');
+  const sv = D.SERVICES.find((s) => s.k === service?.trim());
+  if (!sv) return toast('Сервис с таким ключом не найден', '');
+  const label = window.prompt('Название нового поддоступа');
+  if (!label?.trim()) return;
+  const k = `custom_${Date.now().toString(36)}`;
+  const item = { k, label: label.trim(), opens: [label.trim()], roles: Object.fromEntries(D.ROLE_ORDER.map((r) => [r, 0])) };
+  sv.subs.push(item);
+  const flat = { g: sv.label, k, label: `${sv.label} — ${item.label}`, short: item.label, opens: item.opens, parent: sv.k, ...item.roles };
+  D.ACCESS.push(flat);
+  localStorage.setItem('imag-hub-custom-access', JSON.stringify([...JSON.parse(localStorage.getItem('imag-hub-custom-access') || '[]'), { service: sv.k, item }]));
+  toast(`Доступ «${item.label}» добавлен`, 'ok');
+}
+
 function groupsTab(S, repaint) {
   const admin = isAdmin();
   const changedN = Object.values(D.accessOverrides()).reduce((n, o) => n + Object.keys(o).length, 0);
@@ -323,6 +429,11 @@ function groupsTab(S, repaint) {
       h('div.rl-bar-l', h('span.rl-legend', h('span.rl-tg.v1.sm', icon('check', 12)), ' да ', h('span.rl-tg.v0.sm', icon('x', 12)), ' нет ', h('span.rl-tg.v2.sm', icon('shield', 11)), ' по регламенту (с подтверждением старшего)'), changedN ? h('span.rl-chgn', `Изменено ячеек: ${changedN}`) : null),
       h(
         'div.rl-bar-r',
+        admin ? h('select.select.rl-bulk-role', { 'aria-label': 'Роль для массового изменения', on: { change: (e) => (S.bulkRole = e.target.value) } }, D.ROLE_ORDER.map((r) => h('option', { value: r, selected: (S.bulkRole || 'lin') === r }, D.ROLES[r].short))) : null,
+        admin ? h('button.btn.btn-sm', { type: 'button', on: { click: () => { const r = S.bulkRole || 'lin'; if (window.confirm(`Выдать все доступы роли «${D.ROLES[r].label}»?`)) D.setAccessMany(r, 1); } } }, icon('check', 13), 'Выдать все') : null,
+        admin ? h('button.btn.btn-sm', { type: 'button', on: { click: () => { const r = S.bulkRole || 'lin'; if (window.confirm(`Снять доступы роли «${D.ROLES[r].label}»?`)) D.setAccessMany(r, 0); } } }, icon('x', 13), 'Снять все') : null,
+        admin ? h('button.btn.btn-sm', { type: 'button', on: { click: () => (addRole(), repaint()) } }, icon('plus', 13), 'Создать роль') : null,
+        admin ? h('button.btn.btn-sm', { type: 'button', on: { click: () => (addAccessType(), repaint()) } }, icon('plus', 13), 'Новый доступ') : null,
         h('button.btn.btn-sm', { type: 'button', on: { click: () => (S.collapsed.size ? S.collapsed.clear() : D.SERVICES.forEach((s) => s.subs.length && S.collapsed.add(s.k)), repaint()) } }, S.collapsed.size ? 'Развернуть всё' : 'Свернуть всё'),
         h('button.btn.btn-sm', { type: 'button', disabled: !changedN, on: { click: () => (admin ? (D.resetAccess(), toast('Группы доступа сброшены к стандарту', 'ok')) : denyModal()) } }, icon('refresh', 13), 'Сбросить к стандарту'),
       ),
@@ -350,6 +461,16 @@ function groupsTab(S, repaint) {
 
 // ================= Страница =================
 export function render(outlet, params, query, ctx) {
+  try {
+    for (const entry of JSON.parse(localStorage.getItem('imag-hub-custom-access') || '[]')) {
+      const sv = D.SERVICES.find((s) => s.k === entry.service);
+      if (!sv || sv.subs.some((x) => x.k === entry.item.k)) continue;
+      sv.subs.push(entry.item);
+      D.ACCESS.push({ g: sv.label, k: entry.item.k, label: `${sv.label} — ${entry.item.label}`, short: entry.item.label, opens: entry.item.opens || [], parent: sv.k, ...entry.item.roles });
+    }
+    for (const role of JSON.parse(localStorage.getItem('imag-hub-custom-roles') || '[]')) if (!D.ROLES[role.id]) { D.ROLES[role.id] = role; D.ROLE_ORDER.push(role.id); D.ACCESS.forEach((a) => { a[role.id] = a[role.id] ?? D.roleValue(a.k, role.inherits) ?? 0; }); }
+    for (const a of D.ACCESS) for (const role of D.ROLE_ORDER) a[role] ??= 0;
+  } catch {}
   ctx?.title?.('Роли и доступы');
   const S = { tab: (query?.get ? query.get('tab') : query?.tab) === 'groups' ? 'grp' : 'acc', q: '', role: 'all', collapsed: new Set() };
   const root = h('div.roles');

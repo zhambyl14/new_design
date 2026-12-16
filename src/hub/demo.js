@@ -187,6 +187,17 @@ export function setAccess(k, role, v) {
   localStorage.setItem(OVR, JSON.stringify(o));
   emitAccess();
 }
+export function setAccessMany(role, v) {
+  const o = accessOverrides();
+  for (const a of ACCESS) {
+    if (a.k === 'admin' && (role === 'head' || role === 'deputy' || role === access())) continue;
+    o[a.k] = o[a.k] || {};
+    if (v === a[role]) delete o[a.k][role]; else o[a.k][role] = v;
+    if (!Object.keys(o[a.k]).length) delete o[a.k];
+  }
+  localStorage.setItem(OVR, JSON.stringify(o));
+  emitAccess();
+}
 export function resetAccess() {
   localStorage.removeItem(OVR);
   emitAccess();

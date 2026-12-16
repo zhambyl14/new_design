@@ -1,5 +1,6 @@
 // Вход в iMag (демо: любой ввод пускает), сессия в localStorage, новогодний слой (снег + гирлянда).
 import { h, icon, motionOn, prefs, router, flag } from '../core.js';
+import { ROLES, ROLE_ORDER, COUNTRIES } from '../demo.js';
 
 const SKEY = 'imag-site:session';
 export function getSession() {
@@ -81,7 +82,18 @@ export function mountFestive({ app = false } = {}) {
   const svg = document.createElementNS(SVGNS, 'svg');
   gar.append(svg);
   host.append(canvas);
-  document.body.append(host, gar);
+  // user 2026-12-15: жаңа жылдық эффектті қосу / өшіру — оң жақ жоғарыда кішкентай, байқалмайтын батырма
+  const isOn = () => prefs.get().fest !== false;
+  const tog = h('button.fest-tog', { type: 'button', title: 'Новогодний эффект: вкл / выкл', 'aria-label': 'Новогодний эффект' }, '❄');
+  const sync = () => {
+    const on = isOn();
+    document.documentElement.dataset.fest = on ? 'on' : 'off';
+    tog.classList.toggle('off', !on);
+    tog.setAttribute('aria-pressed', String(on));
+  };
+  tog.addEventListener('click', () => (prefs.set({ fest: !isOn() }), sync(), start()));
+  sync();
+  document.body.append(host, gar, tog);
 
   let flakes = [];
   let raf = 0;
@@ -131,6 +143,7 @@ export function mountFestive({ app = false } = {}) {
   const start = () => {
     cancelAnimationFrame(raf);
     last = 0;
+    if (!isOn()) return ctx.clearRect(0, 0, w, hgt);
     if (motionOn() && !document.hidden) raf = requestAnimationFrame(frame);
     else still();
   };
@@ -152,6 +165,7 @@ export function mountFestive({ app = false } = {}) {
     document.removeEventListener('visibilitychange', onVis);
     host.remove();
     gar.remove();
+    tog.remove();
   };
 }
 
@@ -205,9 +219,19 @@ export function render(outlet, params, query) {
   );
   outlet.append(root);
 
+  // user 2026-12-15: кодтан кейін рөл таңдалады; бүкіл сайт сол рөлдің доступымен жұмыс істейді
+  const ROLE_DESC = {
+    lin: ['История ШК, тары, сотрудника', 'Тикеты своей страны', 'ID и ФИО других стран скрыты'],
+    senior: ['Всё, что у специалиста', 'Списания, контроль специалистов', 'BI и заявки на релиз, статистика'],
+    curator: ['Все страны, полные ID и ФИО', 'Перенаправление тикетов между странами', 'Смена виновного в другом контуре'],
+    deputy: ['Всё, что у куратора', 'Выработка сотрудников и экспорт в Excel', 'Переоткрытие тикетов'],
+    head: ['Полный доступ', 'Управление ролями и группами доступа', 'Административные функции'],
+  };
+  let roleK = prefs.get().role && ROLES[prefs.get().role] ? prefs.get().role : 'lin';
   const enter = () => {
     clearInterval(timer);
-    setSession({ phone: c.code + digits, name: '' });
+    prefs.set({ role: roleK, contour: c.cc });
+    setSession({ phone: c.code + digits, name: '', role: roleK });
     card.classList.add('ok');
     card.replaceChildren(h('div.lgn-done', h('span.chk', icon('check', 30)), h('b', 'Добро пожаловать!'), h('span', 'Загружаем рабочее место…')));
     setTimeout(() => router.go(next.startsWith('/') ? next : '/'), motionOn() ? 650 : 0);
@@ -216,6 +240,28 @@ export function render(outlet, params, query) {
   const paint = () => {
     clearInterval(timer);
     card.replaceChildren();
+    if (step === 'role') {
+      const list = h(
+        'div.lgn-roles',
+        ROLE_ORDER.map((k) =>
+          h(
+            'button.lgn-role' + (k === roleK ? '.on' : ''),
+            { type: 'button', style: { '--c': ROLES[k].color }, on: { click: () => ((roleK = k), paint()), dblclick: enter } },
+            h('i.dot'),
+            h('span.rl-t', h('b', ROLES[k].label), h('span', ROLE_DESC[k].join(' · '))),
+            h('span.rl-ck', icon('check', 16)),
+          ),
+        ),
+      );
+      card.append(
+        h('h2', 'Выберите роль'),
+        h('p.lgn-h', 'Для демонстрации: интерфейс и доступы будут как у выбранной роли. ', flag(c.cc), ' ', COUNTRIES[c.cc] || ''),
+        list,
+        h('button.lgn-btn', { type: 'button', on: { click: enter } }, 'Войти как ' + ROLES[roleK].short, icon('arrow', 18)),
+        h('button.lgn-link', { type: 'button', on: { click: () => ((step = 'code'), paint()) } }, 'Назад'),
+      );
+      return;
+    }
     if (step === 'phone') {
       const inp = h('input.lgn-in-f', { type: 'tel', inputmode: 'numeric', autocomplete: 'tel', placeholder: applyMask(c.mask, '9001234567'.padEnd(12, '0')).replace(/\d/g, '0'), value: applyMask(c.mask, digits), 'aria-label': 'Номер телефона' });
       const max = c.mask.split('_').length - 1;
@@ -231,7 +277,7 @@ export function render(outlet, params, query) {
     } else {
       const code = h('input.lgn-code', { type: 'text', inputmode: 'numeric', maxlength: 6, autocomplete: 'one-time-code', placeholder: '••••••', 'aria-label': 'Код подтверждения' });
       code.addEventListener('input', () => (code.value = code.value.replace(/\D/g, '').slice(0, 6)));
-      const go = h('button.lgn-btn', { type: 'button', on: { click: enter } }, 'Войти', icon('arrow', 18));
+      const go = h('button.lgn-btn', { type: 'button', on: { click: () => ((step = 'role'), paint()) } }, 'Продолжить', icon('arrow', 18));
       code.addEventListener('keydown', (e) => e.key === 'Enter' && go.click());
       let sec = 30;
       const again = h('button.lgn-link', { type: 'button', disabled: true }, 'Отправить код снова через 0:30');

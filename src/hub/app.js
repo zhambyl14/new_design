@@ -5,19 +5,20 @@ import {
 import { initFx } from './fx.js';
 import { initI18n, forceLang } from '../lib/i18n.js';
 import { classifyQuery } from '../lib/hubcore.js';
-import * as main from './views/main.js';
+import * as main from './views/main.js?v=20261215-preview9';
 import * as login from './views/login.js';
-import * as shk from './views/shk.js';
-import * as box from './views/box.js';
-import * as emp from './views/emp.js';
+import * as shk from './views/shk.js?v=20261216-preview2';
+import * as box from './views/box.js?v=20261215-preview12';
+import * as emp from './views/emp.js?v=20261215-preview13';
 import * as ws from './views/ws.js';
 import * as tickets from './views/tickets.js';
 import * as team from './views/team.js';
 import * as wo from './views/wo.js';
 import * as ship from './views/ship.js';
-import * as roles from './views/roles.js';
-import * as ridv from './views/rid.js';
+import * as roles from './views/roles.js?v=20261215-preview9';
+import * as ridv from './views/rid.js?v=20261215-preview8';
 import * as monitor from './views/monitor.js';
+import * as art from './views/art.js';
 import { applyLayout, checkQuery, getLayout, LAYOUTS, setLayout, focusSearch } from './views/main.js';
 import { can, ROLES, access, me, loadRoster, onAccess } from './demo.js';
 
@@ -25,7 +26,7 @@ applyPrefs(); // тақырып жыпылықтамасын (flash) болды�
 
 const HINTS = { shk: 'Введите ШК (11–13 цифр)', tare: 'Введите номер тары', emp: 'Введите ID сотрудника', rid: 'Введите RID (mp.… или eAF.…)', mx: 'Введите название МХ', ws: 'Введите номер путевого листа' };
 const BI_URL = 'https://bi.wb.ru/env/all/dashboards/6364?sheetId=543';
-const VIEWS = { home: main.render, search: main.render, tickets: tickets.render, ticket: tickets.renderTicket, team: team.render, wo: wo.render, ship: ship.render, login: login.render, shk: shk.render, box: box.render, emp: emp.render, mx: emp.renderMx, rid: ridv.render, ws: ws.render, roles: roles.render, monitor: monitor.render };
+const VIEWS = { home: main.render, search: main.render, tickets: tickets.render, ticket: tickets.renderTicket, team: team.render, wo: wo.render, ship: ship.render, login: login.render, shk: shk.render, box: box.render, emp: emp.render, mx: emp.renderMx, rid: ridv.render, ws: ws.render, roles: roles.render, monitor: monitor.render, art: art.render };
 // Разделы по ТЗ («Единый интерфейс для ревизии»): ШК / РИД / коробка (тара) / путевой лист / сотрудник
 const NAV = [
   { id: 'home', icon: 'home', label: 'Главная', href: '#/', group: 'Главное' },
@@ -34,12 +35,8 @@ const NAV = [
   { id: 'box', icon: 'box', label: 'Информация по коробке (таре)', hint: 'tare', group: 'Информация' },
   { id: 'ws', icon: 'truck', label: 'Информация по путевому листу', hint: 'ws', group: 'Информация' },
   { id: 'emp', icon: 'user', label: 'Информация о сотруднике', hint: 'emp', group: 'Информация' },
-  { id: 'tickets', icon: 'ticket', label: 'Работа с тикетами', href: '#/tickets', group: 'Работа' },
-  { id: 'wo', icon: 'layers', label: 'Списания и поиск', href: '#/wo', group: 'Работа' },
   { id: 'ship', icon: 'route', label: 'Отгрузки', href: '#/ship', group: 'Работа' },
-  { id: 'team', icon: 'users', label: 'Команда', href: '#/team', group: 'Управление' },
   { id: 'roles', icon: 'shield', label: 'Управление ролями и группами доступа', href: '#/roles', need: 'admin', group: 'Управление' },
-  { id: 'monitor', icon: 'grid', label: 'Панель мониторинга', href: '#/monitor', group: 'Управление' },
 ];
 const navCur = (n, route) => n.id === route.name || (n.id === 'emp' && route.name === 'mx') || (n.id === 'tickets' && route.name === 'ticket') || (n.id === 'home' && route.name === 'search');
 
@@ -386,7 +383,7 @@ function cmdFocus(o) {
 let seq = 0;
 let page = null; // {outlet, cleanup, ctl}
 let loginCleanup = null;
-const ROUTE_ICON = { ticket: 'ticket', tickets: 'ticket', home: 'home', search: 'search', shk: 'hash', box: 'box', emp: 'user', mx: 'pin', rid: 'link', ws: 'truck', team: 'users', wo: 'layers', ship: 'route', roles: 'shield', monitor: 'grid' };
+const ROUTE_ICON = { ticket: 'ticket', tickets: 'ticket', home: 'home', search: 'search', shk: 'hash', box: 'box', emp: 'user', mx: 'pin', rid: 'link', ws: 'truck', team: 'users', wo: 'layers', ship: 'route', roles: 'shield', monitor: 'grid', art: 'layers' };
 const TITLES = {
   home: () => 'Главная',
   search: () => 'Главная',
@@ -403,6 +400,7 @@ const TITLES = {
   monitor: () => 'Панель мониторинга',
   wo: () => 'Списания',
   ship: () => 'Отгрузки',
+  art: (p) => `Артикул ${p[0] || ''}`,
 };
 function dropPage() {
   if (!page) return;
@@ -470,7 +468,7 @@ router.onRoute(async (route) => {
     if (!access) outlet.append(h('div.card', { style: 'max-width:560px;margin:10vh auto 0' }, h('div.card-b', emptyState('Для этой страницы нет доступа. Обратитесь к администратору.', { icon: 'lock', title: 'Нет доступа' }))));
     else if (!view) outlet.append(emptyState('Такой страницы нет', { icon: 'search', action: h('a.btn.btn-sm', { href: '#/' }, 'На главную') }));
     else {
-      if (!['home', 'search', 'team', 'login', 'ticket', 'tickets', 'wo', 'ship', 'roles', 'monitor'].includes(route.name) && route.params[0]) recent.add(route.params[0]);
+      if (!['home', 'search', 'team', 'login', 'ticket', 'tickets', 'wo', 'ship', 'roles', 'monitor', 'art'].includes(route.name) && route.params[0]) recent.add(route.params[0]);
       try {
         pr = Promise.resolve(view(outlet, route.params, route.query, ctx));
       } catch (e) {

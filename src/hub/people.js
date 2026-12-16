@@ -25,6 +25,8 @@ export const moneyText = (amount, cc) => `${nf(amount)} ${D.curOf(cc)}`;
 /** money(5000, 'kz') -> «🇰🇿 5 000 KZT» (core.money болса - сол) */
 export const money = (amount, cc, o = {}) =>
   typeof C.money === 'function' ? C.money(amount, cc, o) : h('span.money', { title: D.COUNTRIES[cc] || '' }, flag(cc), h('b', moneyText(amount, cc)));
+const RUB_RATE = { kz: 0.19, by: 27.5, ru: 1, kg: 1.05, am: 0.24, uz: 0.0068 };
+export const moneyWithRub = (amount, cc) => h('span.money-dual', money(amount, cc, { flag: false }), h('small', `≈ ${Math.round((Number(amount) || 0) * (RUB_RATE[String(cc || '').toLowerCase()] || 1)).toLocaleString('ru-RU')} ₽`));
 
 // ---------- Жаңа қойындыда ашу ----------
 const base = () => location.href.split('#')[0];
@@ -348,7 +350,7 @@ export function woChain(events, o = {}) {
       { style: { '--i': i } },
       h('div.wc-top', h('span.wc-ic', icon(k.ic, 13)), h('span.wc-l', k.label)),
       to ? h('div.wc-to', to) : null,
-      x.amount != null ? h('div.wc-sum', money(x.amount, cc)) : null,
+      x.amount != null ? h('div.wc-sum', moneyWithRub(x.amount, cc)) : null,
       h('div.wc-meta', h('time', dt(x.at)), x.by ? h('span', ' · ' + x.by) : null),
     );
   });

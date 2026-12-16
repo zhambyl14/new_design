@@ -50,3 +50,12 @@
 .tbl .col-h { display: none !important; }
 .tbl-tight .tbl td, .tbl-tight .tbl th { padding-left: 8px !important; padding-right: 8px !important; font-size: 12px; }
 .tbl-tight .tbl td.num, .tbl-tight .tbl td.nw, .tbl-tight .tbl td .date { white-space: normal !important; }
+/* user 2026-12-15: «Столбцы»-та бәрі қосылса деректер сығылмасын — көлденең айналдыру, бірінші баған жабысып тұрады */
+.tbl-wrap.tbl-scroll { overflow-x: auto !important; scrollbar-width: thin; }
+.tbl-wrap.tbl-scroll > .tbl { width: max-content !important; min-width: 100% !important; max-width: none !important; }
+.tbl-wrap.tbl-scroll .tbl td, .tbl-wrap.tbl-scroll .tbl th { min-width: 92px; max-width: 340px; }
+.tbl-wrap.tbl-scroll .tbl td:first-child, .tbl-wrap.tbl-scroll .tbl th:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); box-shadow: 1px 0 0 var(--line); }
+.tbl-wrap.tbl-scroll .tbl th:first-child { z-index: 3; background: var(--surface-2); }
+/* выгрузка */
+.tf-x { opacity: .78; gap: 5px; }
+.tf-x:hover { opacity: 1; }

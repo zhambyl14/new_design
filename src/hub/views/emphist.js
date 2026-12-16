@@ -212,7 +212,8 @@ function entriesTab(S) {
       empty: 'За выбранный период событий нет',
       max: '360px',
     });
-    out.replaceChildren(timeline(pairs, from, to), tbl);
+    // СКУД показывает только события входа/выхода; пик-таймлайн здесь лишний.
+    out.replaceChildren(tbl);
   }
   function timeline(pairs, f, t) {
     const days = [];
@@ -298,12 +299,12 @@ function debitTab(S, ko) {
     { label: 'Дата', render: (r) => dmy(r.at) },
     { label: 'Ответственный', render: (r) => personBadge(r.resp, { cc: r.cc, name: r.who || undefined }) },
     { label: 'Сумма', num: true, render: (r) => h('b', money(r.sum, S.cc)) },
-    { label: 'Статус', filter: true, render: (r) => h('span.eh-stc', r.st === 'rewrite' ? h('span.eh-st.rw', 'Пересписано') : r.st === 'annul' ? h('span.eh-st.an', 'Аннулировано ' + dmy(r.done)) : h('span.eh-st', 'Удержано'), r.final ? h('span.eh-final', { title: 'Средства удержаны, срок оспаривания истёк' }, icon('lock', 12), 'Неоспоримое') : null) },
+    { label: 'Статус', filter: true, render: (r) => h('span.eh-stc', { title: r.st === 'active' ? 'Не возвращено' : 'Возвращено', 'aria-label': r.st === 'active' ? 'Не возвращено' : 'Возвращено' }, h('i.eh-st-dot.' + (r.st === 'active' ? 'an' : 'rw'))) },
   ].filter(Boolean);
   return h(
     'div',
-    h('div.eh-bar', h('span.eh-tz', icon('info', 13), S.local && !D.can('emp_all') ? 'Локальный срез' : 'Все страны'), h('span.eh-legend', icon('lock', 12), 'Подсвечены удержания, которые уже нельзя оспорить: ', h('b', String(rows.filter((r) => r.final).length))), h('span.eh-tz.r', 'Удержано сейчас: ', h('b', money(sum, S.cc))), canSel ? bulk : h('span.muted.small', 'Пересписание доступно старшим специалистам')),
-    table({ cols, rows, rowClass: (r) => (r.final ? 'eh-r-fin' : r.st === 'rewrite' ? 'eh-r-rw' : r.st === 'annul' ? 'eh-r-an' : ''), max: '360px' }),
+    h('div.eh-bar', h('span.eh-tz', icon('info', 13), S.local && !D.can('emp_all') ? 'Локальный срез' : 'Все страны'), h('span.eh-tz.r', 'Удержано сейчас: ', h('b', money(sum, S.cc))), canSel ? bulk : null),
+    table({ cols, rows, rowClass: (r) => (r.st === 'active' ? 'eh-r-an' : 'eh-r-rw'), max: '360px' }),
   );
 }
 
@@ -361,13 +362,7 @@ export function empHistory(empId, { at, cc, name } = {}) {
   const masked = D.isMasked(emp, ecc);
 
   const head = h(
-    'div.eh-head',
-    avatar({ ...info, name: masked ? '?' : info.name }, 56),
-    h(
-      'div.eh-who',
-      h('h3', masked ? 'Сотрудник другой страны' : info.name, info.fired ? h('span.eh-fired', 'Уволен') : null),
-      h('div.eh-id', personBadge(emp, { cc: ecc, link: false }), masked ? null : copyBtn(emp), roleChip(info.role || 'lin')),
-    ),
+    'div.eh-head.eh-details',
     h(
       'dl.eh-kv',
       h('dt', 'Должность'),
@@ -382,6 +377,8 @@ export function empHistory(empId, { at, cc, name } = {}) {
   );
   const el = h('section.card.spot.eh', h('header.card-h', h('h3', icon('history', 16), h('span', 'История сотрудника'))), h('div.card-b', head));
   const bodyWrap = h('div.eh-body');
+  head.remove();
+  el.querySelector('.card-h h3 span').textContent = 'Информация о сотруднике';
   el.querySelector('.card-b').append(bodyWrap);
 
   if (firedBlock) {
@@ -391,17 +388,16 @@ export function empHistory(empId, { at, cc, name } = {}) {
     return el;
   }
   if (linear && !local) {
-    bodyWrap.append(emptyState('История сотрудников других стран доступна только руководителю', { icon: 'lock', title: 'Данная информация недоступна' }));
-    el.querySelector('.eh-body').append(h('button.btn.btn-sm', { type: 'button', on: { click: () => denyModal() } }, 'Подробнее'));
+    bodyWrap.append(emptyState('Доступ ограничен. Вы пытаетесь получить информацию по сотруднику другой страны.', { icon: 'lock', title: 'Доступ ограничен' }));
     return el;
   }
 
   const items = [
-    { id: 'in', label: 'Вход / выход на ЛО' },
-    { id: 'pay', label: 'Выработка', lock: !D.can('emp_pay') },
-    { id: 'wo', label: 'Удержания по списаниям' },
-    { id: 'ko', label: 'Удержания по КО (брак КО)' },
-    { id: 'shk', label: 'ШК сотрудника' },
+    { id: 'in', label: 'СКУД' },
+    ...(D.can('emp_all') ? [
+      { id: 'wo', label: 'Удержания по списаниям' },
+      { id: 'ko', label: 'Удержания брака-удержания' },
+    ] : []),
   ];
   const view = h('div.eh-view');
   let cur = 'in';
@@ -410,15 +406,10 @@ export function empHistory(empId, { at, cc, name } = {}) {
     items: items.map(({ id, label }) => ({ id, label })),
     value: 'in',
     onChange: (id) => {
-      if (items.find((i) => i.id === id)?.lock) {
-        tb.set(cur);
-        return denyModal();
-      }
       cur = id;
       show();
     },
   });
-  [...tb.children].forEach((b, i) => items[i].lock && (b.classList.add('eh-locked'), b.prepend(icon('lock', 12))));
   const show = () => {
     S.csv = null;
     const v = build[cur]();

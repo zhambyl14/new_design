@@ -1,0 +1,21 @@
+/* «Списания / оприходования по НМ» (артикул) */
+.art { display: grid; gap: 14px; }
+.art-hero { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 18px 20px; }
+.art-ht h1 { margin: 4px 0 0; font-size: 24px; letter-spacing: -.01em; }
+.art-card { overflow: hidden; }
+.art-form { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; padding: 16px 18px; border-bottom: 1px solid var(--line); }
+.art-fld { display: grid; gap: 4px; font-size: 12px; color: var(--ink-3); }
+.art-in { min-width: 220px; height: 42px; font-size: 15px; font-variant-numeric: tabular-nums; }
+.art-go { height: 42px; border-radius: 99px; padding: 0 20px; }
+.art-sum { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 18px; font-size: 13px; color: var(--ink-2); }
+.art-sum b { color: var(--ink); font-size: 14px; }
+.art-pill { padding: 2px 10px; border-radius: 99px; font-size: 12px; font-weight: 600; }
+.art-pill.wo { background: var(--alarm-soft); color: var(--alarm); }
+.art-pill.in { background: var(--route-soft); color: var(--route); }
+.art .tbl th { background: color-mix(in oklab, var(--sold) 22%, var(--surface-2)); color: var(--ink); }
+.art-op { font-weight: 500; }
+.art-op.is-in { color: var(--route); }
+.tbl tr.art-in td:first-child { box-shadow: inset 3px 0 0 var(--route); }
+.pc-art { text-decoration: none; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.pc-art b { font-weight: 600; }
+.pc-art:hover { filter: brightness(1.08); text-decoration: underline; }

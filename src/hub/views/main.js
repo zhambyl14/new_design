@@ -1,8 +1,9 @@
 // Главная: приветствие, один поиск с типами, быстрые разделы, живые цифры, выбор варианта интерфейса.
-import { h, icon, logo, motionOn, prefs, QUERY_KINDS, recent, router, routeFor, toast, flag } from '../core.js';
+import { h, icon, logo, motionOn, prefs, QUERY_KINDS, recent, router, routeFor, toast, flag, segmented } from '../core.js';
 import { classifyQuery } from '../../lib/hubcore.js';
-import { access, can, COUNTRIES, me, ROLES } from '../demo.js';
+import { access, can, contour, COUNTRIES, me, ROLES } from '../demo.js';
 import { mountFestive } from './login.js';
+import { EXAMPLES, scenLabel } from '../../fx/gen.js';
 
 // ---------- Варианты интерфейса ----------
 export const LAYOUTS = [
@@ -70,11 +71,8 @@ const SECTIONS = [
   { ic: 'box', t: 'Информация по таре', d: 'Содержимое, декларации, кто и что положил', type: 'tare', c: 'transit' },
   { ic: 'truck', t: 'Информация по путевому листу', d: 'Перевозчик, коробки, маршрут', type: 'ws', c: 'beacon' },
   { ic: 'user', t: 'Информация о сотруднике', d: 'Пики, СКУД, история и списания', type: 'emp', c: 'arrive' },
-  { ic: 'ticket', t: 'Работа с тикетами', d: 'Очередь второй линии, SLA, закрытие с заключением', href: '#/tickets', c: 'route', wide: true, subs: [['ЛО (2-я линия)', '#/tickets'], ['Тикеты ПВЗ', '#/tickets?type=pvz'], ['Тикеты ПВЗ (брак)', '#/tickets?type=pvz-brak']] },
   { ic: 'route', t: 'Отгрузки', d: 'Передачи, путевые листы, перевозчики', href: '#/ship', c: 'cyan' },
-  { ic: 'layers', t: 'Списания и поиск', d: 'Единый поиск по ШК, таре и файлу', href: '#/wo', c: 'alarm' },
   { ic: 'shield', t: 'Управление ролями и группами доступа', d: 'Матрица доступов по ролям и странам', href: '#/roles', c: 'sold', need: 'admin' },
-  { ic: 'grid', t: 'Панель мониторинга', d: 'Нагрузка, SLA и потери по складам', href: '#/monitor', c: 'arrive' },
 ];
 
 // ---------- Поиск ----------
@@ -83,13 +81,40 @@ export const focusSearch = (o) => focusHook?.(o);
 
 function searchBox(slot, { onResult }) {
   let forced = '';
+  let tareType = 'CON';
+  let shkType = 'SHK';
   const input = h('input.ls-input', { type: 'text', spellcheck: 'false', autocomplete: 'off', placeholder: 'ШК, тара, сотрудник, путевой лист, МХ или RID', 'aria-label': 'Поиск' });
   const detect = h('span.ls-detect');
   const go = h('button.ls-go', { type: 'button', 'aria-label': 'Найти' }, icon('arrow', 22));
   const chips = h('div.ls-chips');
+  const typeBar = h('div.ls-typebar');
   const out = h('div.ls-out', { 'aria-live': 'polite' });
+  const fileInput = h('input.ls-file-input', { type: 'file', accept: '.csv,.xlsx', 'aria-label': 'Выбрать файл с ШК' });
   const box = h('div.ls-box', h('span.ls-ico', icon('search', 24)), input, detect, go);
-  slot.append(box, chips, out);
+  slot.append(box, typeBar, chips, out, fileInput);
+  const openFilePreview = (file, ids, error = '') => {
+    const back = h('div.ls-file-back');
+    const list = h('div.ls-file-list');
+    const close = () => { back.remove(); };
+    const draw = () => {
+      list.replaceChildren(...ids.map((id, i) => h('div.ls-file-row', h('span', String(i + 1)), h('code', id), h('button.btn.btn-sm.btn-ghost', { type: 'button', on: { click: () => (close(), router.go(routeFor('shk', id).replace('?type=SHK', `?type=${shkType}`))) } }, 'Открыть'), h('button.btn.btn-sm.btn-ghost', { type: 'button', 'aria-label': 'Удалить строку', on: { click: () => (ids.splice(i, 1), draw()) } }, '×'))));
+      count.textContent = `${ids.length} ШК`;
+    };
+    const count = h('span.ls-file-count');
+    const pane = h('section.ls-file-pane', h('header', h('div', h('h3', 'Предпросмотр файла'), h('span.muted', file.name)), h('button.btn.btn-icon.btn-ghost', { type: 'button', on: { click: close }, 'aria-label': 'Закрыть' }, icon('x', 18))),
+      error ? h('p.ls-file-error', error) : null, count, list,
+      h('footer', h('span.muted', 'Выберите строку, чтобы открыть её карточку товара'), h('button.btn.btn-ghost', { type: 'button', on: { click: close } }, 'Закрыть')));
+    draw(); back.append(pane); back.addEventListener('pointerdown', (e) => e.target === back && close()); document.body.append(back);
+  };
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files?.[0]; if (!file) return;
+    if (/\.csv$/i.test(file.name)) {
+      const ids = [...new Set((await file.text()).match(/\b\d{11,13}\b/g) || [])];
+      const error = ids.length > 1000 ? `В файле ${ids.length} ШК. Допустимо максимум 1000.` : ids.length ? '' : 'Файл пуст или ШК не найдены.';
+      openFilePreview(file, ids.slice(0, 1000), error);
+    } else openFilePreview(file, [], 'XLSX выбран. Для чтения таблицы XLSX нужен подключенный импортёр; файл не отправлялся.');
+    fileInput.value = '';
+  });
 
   const auto = () => classifyQuery(input.value.trim());
   const paint = () => {
@@ -102,7 +127,14 @@ function searchBox(slot, { onResult }) {
         const b = h('button.ls-chip' + (on ? '.on' : '') + (!forced && c.kind === k && raw ? '.hint' : ''), { type: 'button', 'aria-pressed': String(on), on: { click: () => ((forced = on ? '' : k), paint(), input.focus()) } }, icon(QUERY_KINDS[k].icon, 15), KIND_RU[k]);
         return b;
       }),
+      h('button.ls-chip.ls-file-trigger', { type: 'button', on: { click: () => fileInput.click() } }, icon('table', 15), 'По файлу'),
     );
+    typeBar.replaceChildren();
+    if (forced === 'tare') {
+      typeBar.append(h('span.ls-type-label', 'Тип тары:'), segmented({ items: ['TBX', 'CON', 'BOX', 'MPB', 'PLT'].map((id) => ({ id, label: id })), value: tareType, onChange: (id) => { tareType = id; } }));
+    } else if (forced === 'shk') {
+      typeBar.append(h('span.ls-type-label', 'Искать по:'), segmented({ items: [{ id: 'SHK', label: 'ШК' }, { id: 'STICKER', label: 'Стикер' }], value: shkType, onChange: (id) => { shkType = id; } }));
+    }
     detect.textContent = '';
     if (raw && !forced && c.kind) detect.append(h('span', icon(QUERY_KINDS[c.kind].icon, 14), 'Определено: ' + KIND_RU[c.kind]));
     else if (forced) detect.append(h('span.f', 'Тип: ' + KIND_RU[forced]));
@@ -146,7 +178,8 @@ function searchBox(slot, { onResult }) {
     if (!res.ok) return showErr(kind, res, raw.replace(/\s+/g, ''));
     recent.add(res.value);
     onResult?.(kind, res.value);
-    router.go(routeFor(kind, res.value));
+    const path = routeFor(kind, res.value);
+    router.go(kind === 'tare' ? path.replace('?type=CON', `?type=${tareType}`) : kind === 'shk' ? path.replace('?type=SHK', `?type=${shkType}`) : path);
   }
   input.addEventListener('input', () => (out.replaceChildren(), paint()));
   input.addEventListener('keydown', (e) => e.key === 'Enter' && (e.preventDefault(), submit()));
@@ -166,12 +199,7 @@ function searchBox(slot, { onResult }) {
 }
 
 // ---------- Живые цифры ----------
-const STATS = [
-  { k: 'q', t: 'Тикетов в очереди', v: 128, d: 3, c: 'route', ic: 'ticket', fmt: (v) => v },
-  { k: 'sla', t: 'SLA в норме', v: 94.2, d: 0.3, c: 'arrive', ic: 'clock', fmt: (v) => v.toFixed(1) + '%' },
-  { k: 'wo', t: 'Списано сегодня', v: 412, d: 4, c: 'alarm', ic: 'layers', fmt: (v) => v },
-  { k: 'on', t: 'Сотрудников на смене', v: 1846, d: 9, c: 'transit', ic: 'users', fmt: (v) => v.toLocaleString('ru-RU') },
-];
+const STATS = [];
 function spark(vals, c) {
   const w = 120;
   const hh = 34;
@@ -227,7 +255,7 @@ export function render(outlet, params, query, ctx) {
     'section.ls-hero',
     h('div.ls-logo', logo(54)),
     h('div.ls-hi', h('span.ls-ey', greet() + ','), h('h1', first, h('span.wave', ' 👋'))),
-    h('div.ls-meta', h('span.ls-role', h('i', { style: { '--c': ROLES[role]?.color } }), ROLES[role]?.label || ''), m.cc ? h('span.ls-cc', flag(m.cc), COUNTRIES[m.cc] || '') : null, ny ? h('span.ls-ny', '🎄 До Нового года ' + ny + ' ' + plural(ny, 'день', 'дня', 'дней')) : null),
+    h('div.ls-meta', h('span.ls-role', h('i', { style: { '--c': ROLES[role]?.color } }), ROLES[role]?.label || ''), contour() ? h('span.ls-cc', flag(contour()), COUNTRIES[contour()] || '') : null, ny ? h('span.ls-ny', '🎄 До Нового года ' + ny + ' ' + plural(ny, 'день', 'дня', 'дней')) : null),
     slot,
   );
 
@@ -237,14 +265,14 @@ export function render(outlet, params, query, ctx) {
     const card = h('div.ls-stat', { style: { '--c': `var(--${s.c})` } }, h('span.ic', icon(s.ic, 16)), h('span.lb', s.t), val, h('span.live', h('i'), 'в эфире'), spark(hist, s.c));
     return { s, val, card, cur: s.v };
   });
-  const stats = h('section.ls-stats', statEls.map((x) => x.card));
-  const timer = setInterval(() => {
+  const stats = null;
+  const timer = STATS.length ? setInterval(() => {
     const x = statEls[Math.floor(Math.random() * statEls.length)];
     const step = x.s.d * (Math.random() * 2 - 0.9);
     x.cur = Math.max(1, x.s.k === 'sla' ? Math.min(99.9, x.cur + step * 0.2) : Math.round(x.cur + step));
     x.val.textContent = x.s.fmt(x.cur);
     if (motionOn()) x.val.animate?.([{ transform: 'translateY(4px)', opacity: 0.4 }, { transform: 'none', opacity: 1 }], { duration: 360, easing: 'cubic-bezier(.2,.8,.2,1)' });
-  }, 2600);
+  }, 2600) : 0;
 
   const grid = h(
     'section.ls-secs',
@@ -260,8 +288,15 @@ export function render(outlet, params, query, ctx) {
   );
 
   const lay = layoutCards();
+  // user 2026-12-15: демо-база — 36 ШК с полной историей (кликнуть — откроется в новой вкладке)
+  const SC_C = { box: 'route', delivered: 'route', sold: 'sold', presort: 'transit', net: 'transit', repack: 'beacon', wmi: 'alarm', ali: 'sold', oprih: 'route' };
+  const exEl = h(
+    'section.ls-ex',
+    h('div.ls-sh', h('h2', 'Примеры ШК'), h('span', 'Демо-база: у каждого ШК полная история, маршрут, карточка товара')),
+    h('div.ls-ex-grid', EXAMPLES.map((e) => h('a', { href: '#/shk/' + e.shk, title: scenLabel(e.scen), style: { '--c': `var(--${SC_C[e.scen] || 'route'})` } }, h('i'), e.shk, h('small', scenLabel(e.scen))))),
+  );
 
-  outlet.append(h('div.ls', top, stats, h('div.ls-sh', h('h2', 'Разделы')), grid, lay));
+  outlet.append(h('div.ls', top, stats, h('div.ls-sh', h('h2', 'Разделы')), grid, exEl, lay));
   const hint = query?.get('t');
   if (hint && KIND_RU[hint]) setTimeout(() => sb.focus({ hint }), 60);
   else if (!matchMedia('(hover: none)').matches) setTimeout(() => sb.input.focus({ preventScroll: true }), 120);

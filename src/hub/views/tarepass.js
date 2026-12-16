@@ -110,8 +110,9 @@ function verdict(d) {
 }
 
 export function tarePassport(tare, { type, at, fromRow, tab } = {}) {
-  let cur = TYPES[type] ? type : 'TBX';
-  let sec = tab === 'decl' ? 'decl' : tab === 'pl' ? 'pl' : 'fill';
+  let cur = TYPES[type] ? type : 'CON';
+  let sec = tab === 'pl' ? 'pl' : 'decl';
+  let openDeclKey = '';
   let real = null; // {items, lost, rows, decls, decl}
   let draft = null; // {tare, type} в поле ввода
   const root = h('section.card.tpass');
@@ -157,8 +158,8 @@ export function tarePassport(tare, { type, at, fromRow, tab } = {}) {
 
     // декларации: реальные или демо
     const decls = real?.decls?.length
-      ? real.decls.map((x) => ({ ms: parseMs(x.start) || x.startMs || 0, qty: x.qty, emp: x.emp, block: x.block, cov: x.covering, mx: x.mx }))
-      : d.decl.map((x, i) => ({ ms: x.start, qty: x.qty, emp: x.emp, block: `${x.office.name} ID: ${x.office.id}`, cov: i === d.decl.length - 1, mx: d.mx, demo: true }));
+      ? real.decls.map((x) => ({ key: x.key, ms: parseMs(x.start) || x.startMs || 0, qty: x.qty, emp: x.emp, block: x.block, cov: x.covering, mx: x.mx }))
+      : d.decl.map((x, i) => ({ key: `demo-${i}`, ms: x.start, qty: x.qty, emp: x.emp, block: `${x.office.name} ID: ${x.office.id}`, cov: i === d.decl.length - 1, mx: d.mx, demo: true }));
     const dcl = real?.decl && real.decls?.length ? real.decls.find((x) => x.key === real.decl.key) || real.decl : null;
     const created = dcl ? parseMs(dcl.start) || dcl.startMs || d.steps[0][1] : d.steps[0][1];
     if (dcl) { const sh = created - d.steps[0][1]; d.steps.forEach((x) => { x[1] += sh; }); }
@@ -263,12 +264,34 @@ export function tarePassport(tare, { type, at, fromRow, tab } = {}) {
         { label: 'Блок', filter: true, render: (x) => h('span', flag((officeByName(x.block) || blockOff).cc), ' ', x.block || '—') },
         { label: 'МХ', filter: true, prio: 2, render: (x) => h('span.code', x.mx || mx) },
       ],
-      rows: decls, rowClass: (x) => (x.cov ? 'tp-cov' : ''), empty: 'Деклараций нет',
+      rows: decls,
+      rowClass: (x) => (x.cov ? 'tp-cov' : ''),
+      onRow: (x) => {
+        openDeclKey = openDeclKey === x.key ? '' : x.key;
+        paint();
+        if (openDeclKey && !x.demo) root.dispatchEvent(new CustomEvent('tare-decl-select', { detail: { key: x.key || '', at: x.ms || 0 } }));
+      },
+      empty: 'Деклараций нет',
     });
     const declSec = h('div.tp-sec', declT, decls[0]?.demo ? h('span.tp-mut', 'демо-данные') : null);
 
+    if (openDeclKey) {
+      const demoOpen = !!decls.find((x) => x.key === openDeclKey)?.demo;
+      const expanded = real?.decl?.key === openDeclKey ? rows || [] : demoOpen ? list : [];
+      const detail = expanded.length ? table({
+        cols: [
+          { label: 'Дата', render: (x) => fmt(x.ms || parseMs(x.dtIn) || 0) },
+          { label: 'Товар / вложение', render: (x) => h('a.code', { href: '#/shk/' + encodeURIComponent(x.id || '') }, x.id || '—') },
+          { label: 'Тип', render: (x) => x.type || 'Товар' },
+          { label: 'ВБ стикер', render: (x) => x.sticker || x.id || '—' },
+          { label: 'Статус', render: (x) => h('span.tp-st.s-' + (x.state || 'transit'), STATE_LBL[x.state] || x.state || '—') },
+          { label: 'Объём (мл)', num: true, render: (x) => x.volume ? Number(x.volume).toLocaleString('ru-RU') : '—' },
+        ], rows: expanded,
+      }) : h('div.tp-decl-wait', demoOpen ? 'В демо-декларации список товаров недоступен' : real?.decl?.key === openDeclKey ? 'По выбранной декларации товары не найдены' : 'Загружаю товары выбранной декларации…');
+      declSec.append(h('section.tp-decl-detail', h('div.tp-decl-detail-h', h('b', `Товары декларации · ${expanded.length}`), h('button.btn.btn-sm.btn-ghost', { type: 'button', on: { click: () => { openDeclKey = ''; paint(); } } }, icon('x', 14), 'Закрыть')), detail));
+    }
     const panels = { fill: fillSec, pl: plSec, decl: declSec };
-    const tb = tabs({ items: [{ id: 'fill', label: 'Наполнение', count: list.length }, { id: 'pl', label: 'ПЛ и маршрут' }, { id: 'decl', label: 'История декларации', count: decls.length }], value: sec, onChange: (id) => { sec = id; show(); } });
+    const tb = tabs({ items: [{ id: 'decl', label: 'История декларации', count: decls.length }, { id: 'pl', label: 'ПЛ и маршрут' }, { id: 'fill', label: 'Товары / наполнение', count: list.length }], value: sec, onChange: (id) => { sec = id; show(); } });
     const holder = h('div.tp-panel');
     const show = () => holder.replaceChildren(panels[sec]);
     show();
@@ -283,6 +306,8 @@ export function tarePassport(tare, { type, at, fromRow, tab } = {}) {
       h('div.tp-tabs', tb),
       holder,
     );
+    const titleNode = root.querySelector('.tp-ttl > b');
+    if (titleNode) titleNode.textContent = 'Информация о таре';
     if (hadFocus) inp.focus();
     countUp(cnt, d.items, { dur: 700 });
     countUp(lost, d.lost, { dur: 700 });
@@ -293,7 +318,8 @@ export function tarePassport(tare, { type, at, fromRow, tab } = {}) {
   // box бетінің нақты деректері: сан, товарлар тізімі, декларациялар
   root.setReal = (o) => {
     const k = o ? [o.items, o.lost, o.rows?.length || 0, o.decls?.length || 0, o.decl?.key || ''].join(':') : '';
-    if (k === (real ? [real.items, real.lost, real.rows?.length || 0, real.decls?.length || 0, real.decl?.key || ''].join(':') : '')) return;
+    const same = k === (real ? [real.items, real.lost, real.rows?.length || 0, real.decls?.length || 0, real.decl?.key || ''].join(':') : '');
+    if (same && !(openDeclKey && o?.decl?.key === openDeclKey)) return;
     real = o;
     paint();
   };

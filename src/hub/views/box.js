@@ -2,7 +2,7 @@
 // «Тараға кім салды» және boxreport. Бірнеше рет қатар орнатылуы мүмкін: күй тек render ішінде.
 import { cached, chip, emptyState, errorState, fill, fmt, h, hoverLens, icon, motionOn, photo, poll, prefs, segmented, send, stat, t, tabs, toast, flag, attachCalendar } from '../core.js';
 import { countryOf } from '../../lib/hubcore.js';
-import { tarePassport } from './tarepass.js';
+import { tarePassport } from './tarepass.js?v=20261215-preview11';
 import { personBadge } from '../people.js';
 
 // ---------- Күйлер ----------
@@ -131,7 +131,8 @@ export async function render(outlet, params, query, ctx) {
   const qType = String(query.get('type') || '').toUpperCase();
   const S = {
     tare,
-    type: qType || guessType(tare),
+    // При ручном поиске тип тары по умолчанию — CON; явно переданный тип сохраняем.
+    type: qType || 'CON',
     // v0.22.5: ?at= — жолдың жергілікті уақыты (L.parseDT, epoch мс); бұл көрініс «қабырға сағатын» UTC ретінде ұстайды
     at: Number(query.get('at')) ? Number(query.get('at')) - new Date(Number(query.get('at'))).getTimezoneOffset() * 60000 : 0,
     fromRow: !!Number(query.get('at')),
@@ -264,13 +265,13 @@ export async function render(outlet, params, query, ctx) {
   );
   R.gridWrap = h('div.bi-body', R.banner, R.grid, R.notice, R.fnote);
   R.items = h('section.card.box-items', R.bar, R.gridWrap);
+  if (!query.get('shk') && !query.get('tKey') && query.get('tab') !== 'fill') R.items.classList.add('hidden');
 
   // ---------- Төменгі табтар ----------
   R.whoRangeBox = h('div.bl-acts');
   R.tabs = tabs({
     items: [
       { id: 'who', label: 'Тараға кім салды', count: '' },
-      { id: 'track', label: 'boxreport', count: '' },
     ],
     value: S.tab,
     onChange: (id) => {
@@ -286,8 +287,13 @@ export async function render(outlet, params, query, ctx) {
   // v0.22.5 (user: «тараға бассам — сол тараға салынған товарлар, сол строка уақытында»): жолдан ашылса «Тараға кім салды» бірінші
   // v0.22.7: «История тары» паспорты (ТЗ стр. 4)
   const pass = tarePassport(S.tare, { type: S.type, at: S.at, fromRow: S.fromRow, tab: query.get('tab') || '' });
-  if (S.fromRow && query.get('tab') !== 'decl') outlet.append(R.lower, pass, R.hero, R.decl, R.items);
-  else outlet.append(pass, R.hero, R.decl, R.items, R.lower);
+  pass.addEventListener('tare-decl-select', (e) => {
+    const d = e.detail || {};
+    reload({ at: d.at || 0, tKey: d.key || '' });
+  });
+  // Паспорт тары содержит все нужные вкладки. Отдельный блок «Кто положил в тару»
+  // и карточки-тайлы убраны: товары открываются внутри «Товары / наполнение» таблицей.
+  outlet.append(pass);
 
   // ---------- Масштаб ----------
   R.gridWrap.addEventListener(
@@ -867,7 +873,7 @@ export async function render(outlet, params, query, ctx) {
       R.lowerBody,
       h(
         'div.bl-pad',
-        h('div.who-sum', chip(String(rows.length), { icon: 'table', label: t('Жол') }), h('div.grow'), href ? h('a.btn.btn-sm.btn-ghost', { href, target: '_blank', rel: 'noopener' }, icon('external', 14), t('boxreport-та ашу')) : null),
+        h('div.who-sum', chip(String(rows.length), { icon: 'table', label: t('Жол') })),
         list,
       ),
     );

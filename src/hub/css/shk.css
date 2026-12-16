@@ -1,6 +1,56 @@
 /* ШК көрінісі: hero, Route Rail, карточкалар, тарих кестесі. Барлығы .shk-view ішінде. */
 
+.shk-wo-modal { width: min(680px, 94vw); max-height: 92vh; overflow: auto; gap: 16px; }
+.shk-wo-head { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
+.shk-wo-head h3 { margin: 4px 0 3px; font-size: 22px; }
+.shk-wo-head p { margin: 0; }
+.shk-wo-section { display: grid; gap: 8px; }
+.shk-wo-label { color: var(--muted); font-size: 12px; font-weight: 700; }
+.shk-wo-methods { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.shk-wo-method { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); text-align: left; padding: 12px; cursor: pointer; }
+.shk-wo-method.on { border-color: var(--route); box-shadow: 0 0 0 2px color-mix(in srgb, var(--route) 22%, transparent); }
+.shk-wo-method b, .shk-wo-method small { display: block; }
+.shk-wo-method small { color: var(--muted); margin-top: 4px; }
+.shk-wo-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.shk-wo-validation { display: flex; gap: 9px; align-items: flex-start; padding: 11px 12px; border-radius: 10px; color: var(--alarm); background: color-mix(in srgb, var(--alarm) 10%, transparent); }
+.shk-wo-validation.ok { color: var(--arrive); background: color-mix(in srgb, var(--arrive) 10%, transparent); }
+.shk-wo-validation b, .shk-wo-validation span { display: block; }
+.shk-wo-validation span { color: var(--muted); font-size: 12px; margin-top: 2px; }
+@media (max-width: 640px) { .shk-wo-grid, .shk-wo-methods { grid-template-columns: 1fr; } }
+
+/* ТЗ: правый drawer для действий со списанием / ответственным */
+.shk-drawer-back,.shk-import-back { position: fixed; inset: 0; z-index: 10000; display: flex; justify-content: flex-end; background: rgb(5 10 20 / 58%); backdrop-filter: blur(3px); }
+.shk-drawer { width: min(540px, 96vw); height: 100dvh; overflow: auto; padding: 24px; display: flex; flex-direction: column; gap: 18px; background: var(--surface); border-left: 1px solid var(--line); box-shadow: var(--shadow-lg); animation: shk-drawer-in .2s ease-out both; }
+@keyframes shk-drawer-in { from { transform: translateX(24px); opacity: .6; } }
+.shk-drawer-modes,.shk-drawer-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.shk-drawer-foot { justify-content: flex-end; margin-top: auto; padding-top: 14px; border-top: 1px solid var(--line); }
+.shk-contractor-types { display: flex; flex-wrap: wrap; gap: 7px; }
+.shk-contractor-types .chip { cursor: pointer; }
+.shk-import-back { justify-content: center; align-items: center; padding: 18px; }
+.shk-import-dialog { width: min(560px, 96vw); display: flex; flex-direction: column; gap: 16px; padding: 22px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); box-shadow: var(--shadow-lg); }
+.shk-import-result { padding: 12px; border-radius: 10px; background: var(--surface-2); color: var(--ink-2); }
+.shk-product-attributes { width: 100%; }
+.shk-product-grid { display: grid; grid-template-columns: minmax(180px, 260px) minmax(0,1fr); gap: 22px; padding: 18px; }
+.shk-product-image { position: relative; display: flex; flex-direction: column; gap: 8px; border: 0; padding: 0; background: none; color: var(--ink-2); cursor: zoom-in; }
+.shk-product-image img { width: 100%; max-height: 300px; object-fit: contain; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-2); }
+.shk-product-image span { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; }
+.shk-product-attrs { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.shk-attr-row,.shk-attr-price { display: grid; grid-template-columns: minmax(140px, 220px) minmax(0,1fr); align-items: start; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.shk-attr-row > span,.shk-attr-price > span { color: var(--ink-3); }
+.shk-attr-price { grid-template-columns: minmax(140px,220px) minmax(0,1fr); }
+.shk-attr-price button { justify-self: start; }
+.shk-price-import { border: 0; padding: 0; background: none; color: var(--route); font: inherit; cursor: pointer; }
+.shk-price-import:hover { text-decoration: underline; }
+.shk-price-import .rub-price { color: var(--ink-3); white-space: nowrap; }
+.shk-acts .btn-danger { color: var(--on-alarm, #fff); background: var(--alarm); border-color: transparent; }
+.shk-acts .btn-danger:hover { filter: brightness(1.08); }
+.shk-history-wide .shk-tw .tbl { table-layout: fixed; }
+.shk-view .shk-history-wide .shk-tw .tbl th[data-prio="3"],.shk-view .shk-history-wide .shk-tw .tbl td:nth-child(15) { color: var(--ink-3); }
+@media (max-width: 760px) { .shk-product-grid { grid-template-columns: 1fr; } .shk-product-image img { max-height: 220px; } .shk-attr-row,.shk-attr-price { grid-template-columns: minmax(100px, 130px) minmax(0,1fr); } .shk-drawer { padding: 16px; } }
+
 .shk-view { display: flex; flex-direction: column; gap: 18px; padding-top: 8px; min-width: 0; }
+.main[data-route="shk"] { width: 100%; max-width: none; margin: 0; padding-inline: clamp(8px, 1.25vw, 22px); }
+.main[data-route="shk"] > .view, .main[data-route="shk"] .shk-view { width: 100%; max-width: none; min-width: 0; }
 .shk-body { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
 .shk-body[hidden], .shk-err[hidden] { display: none; }
 .shk-view .chip > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -291,6 +341,9 @@
 .pc-seller { align-items: center; }
 .pc-sn { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); }
 .pc-prices .is-wo b { color: var(--alarm); }
+.pc-prices .is-wo .rub-price { display: inline; margin-left: 2px; color: var(--ink-3); font-size: 11px; font-weight: 600; white-space: nowrap; }
+.money-dual { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.money-dual small { color: var(--ink-3); font-size: 10px; font-weight: 600; }
 
 /* Общее / Списание / ПВЗ */
 .common-grid { display: grid; grid-template-columns: minmax(260px, 1fr) minmax(0, 1.4fr); gap: 20px; align-items: start; padding: 8px 12px; }
@@ -318,12 +371,18 @@
 .shk-tabs { gap: 2px; }
 .hs-more .btn[hidden] { display: none; }
 
+/* compact history panel: no empty band between tabs and the table */
+.shk-tabpanels { margin-top: 0; }
+.shk-tp.is-hist { gap: 0; }
+.shk-tp.is-hist > .hs-card { margin-top: 0; }
+.shk-tp.is-hist > .hs-card > .card-h { min-height: 0; padding-top: 8px; padding-bottom: 6px; }
+
 /* ======================================================================
    v0.23: карточка товара, таблицы без горизонтальной прокрутки, попапы
    ====================================================================== */
 
 /* ---------- Шапка: карточка товара ---------- */
-.shk-hero { grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 18px 26px; padding: 22px 26px 20px; }
+.shk-hero { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px 20px; padding: 16px 20px; }
 .shk-hero > .shk-wo { grid-column: 1 / -1; }
 .shk-ph {
   position: relative; z-index: 1; width: 128px; aspect-ratio: 3 / 4; padding: 0; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--surface-3);
@@ -340,12 +399,17 @@
 .pc-cat { margin-left: 2px; }
 .shk-seller { align-items: center; margin-top: 2px; }
 .shk-side { align-items: flex-end; gap: 14px; min-width: 0; }
+.shk-hero > .shk-acts { align-self: center; }
+.shk-fio-cam { display: grid; gap: 4px; min-width: 0; }
+.shk-fio-cam .cam-a { display: inline-flex; align-items: center; gap: 4px; color: var(--route); font-size: 11px; width: fit-content; }
 .shk-prices { display: grid; grid-template-columns: repeat(2, auto); gap: 8px 22px; padding: 12px 16px; border-radius: 14px; border: 1px solid var(--line); background: color-mix(in oklab, var(--surface-2) 70%, transparent); }
 .shk-prices .pr { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .shk-prices .pr small { font-size: 11.5px; color: var(--ink-3); }
 .shk-prices .pr b { font: 600 15px/1.2 var(--font-d); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .shk-prices .pr.is-wo { grid-column: 1 / -1; padding-top: 8px; margin-top: 2px; border-top: 1px dashed var(--line-2); }
 .shk-prices .pr.is-wo b { font-size: 19px; color: var(--alarm); }
+.shk-prices .pr.is-wo .rub-price { display: inline; margin-left: 2px; color: var(--ink-3); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.shk-side .shk-prices { width: max-content; max-width: min(100%, 480px); }
 .shk-hero .money { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .shk-hero .money .cc { font-size: .78em; font-weight: 600; color: var(--ink-3); }
 .shk-hero .is-wo .money .cc { color: color-mix(in oklab, var(--alarm) 70%, var(--ink-3)); }
@@ -365,6 +429,9 @@
 /* ---------- Таблицы: всегда по ширине экрана ---------- */
 .shk-tw { overflow-x: hidden !important; max-width: 100%; }
 .shk-view .shk-tw .tbl { width: 100% !important; max-width: 100%; min-width: 0 !important; table-layout: auto; }
+.shk-history-wide { width: 100%; }
+.shk-history-wide .shk-tw .tbl { table-layout: fixed; }
+.shk-history-wide .shk-tw .tbl th, .shk-history-wide .shk-tw .tbl td { min-width: 0; }
 .shk-view .shk-tw .tbl th { white-space: nowrap; }
 .shk-view .shk-tw .tbl td { padding: 8px 10px; white-space: normal; overflow-wrap: anywhere; vertical-align: middle; }
 .shk-view .shk-tw .tbl th { padding: 9px 10px; }
@@ -379,6 +446,15 @@
 .blk { display: inline-flex; align-items: flex-start; gap: 7px; }
 .blk .flag { margin-top: 3px; flex: none; }
 .cell-cp { display: inline-flex; align-items: center; gap: 4px; }
+.hist-id-actions { flex-wrap: wrap; gap: 6px; }
+.shk-view .hist-id-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 112px; }
+.shk-view .hist-id-actions > .cell-cp { min-height: 22px; }
+.shk-view .hist-id-actions .hist-context-inline { min-height: 24px; padding: 2px 8px; border: 1px solid color-mix(in srgb, var(--route) 40%, var(--line)); border-radius: 7px; background: var(--route-soft); color: var(--route); font-size: 11px; font-weight: 700; line-height: 1; }
+.shk-view .hist-id-actions .hist-context-inline:hover { background: color-mix(in srgb, var(--route) 18%, transparent); }
+.hist-context { display: inline-flex; align-items: center; gap: 4px; min-height: 22px; padding: 2px 7px; border: 1px solid color-mix(in srgb, var(--route) 38%, var(--line)); border-radius: 7px; color: var(--route); font-size: 11px; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.hist-context:hover { background: color-mix(in srgb, var(--route) 14%, transparent); }
+a.hist-context { display: none; }
+.hist-context-inline { cursor: pointer; font: inherit; }
 .shk-view .tbl .cp { opacity: 0; transition: opacity var(--t1); }
 .shk-view .tbl tr:hover .cp { opacity: .7; }
 .shk-view .tbl .cp:hover { opacity: 1; }
@@ -425,7 +501,10 @@
 .cam-a:hover { transform: scale(1.1); text-decoration: none; }
 
 /* ---------- Попап «Попутные ШК» (сценарий A) ---------- */
-.ppop.sa { width: min(620px, calc(100vw - 24px)); }
+.ppop.sa { width: min(760px, calc(100vw - 24px)); }
+.pop.sa-wide { width: min(900px, calc(100vw - 32px)); }
+.sa-wide .sa-list { max-height: min(62vh, 620px); }
+.sa-tare-row { grid-template-columns: 120px 150px minmax(0, 1fr) 150px; }
 .sa { display: flex; flex-direction: column; gap: 10px; padding: 14px; }
 .sa-h { display: flex; flex-direction: column; gap: 9px; }
 .sa-t { display: flex; align-items: center; gap: 8px; }
@@ -457,6 +536,40 @@
 .sa-tr { display: flex; flex-direction: column; min-width: 0; }
 .sa-empty, .sa-load { display: flex; align-items: center; gap: 8px; padding: 18px 6px; color: var(--ink-3); font-size: 13px; }
 .sa-load { display: block; padding: 6px 0; }
+.hs-inline-detail { min-width: 0; margin: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-2); overflow: hidden; animation: up var(--t3) var(--ease) both; }
+.hs-inline-detail[hidden] { display: none; }
+.hs-inline-detail > .sa { width: 100%; padding: 16px 18px; }
+.hs-inline-detail .sa-list { max-height: min(58vh, 620px); }
+.hs-inline-detail .sa-row { grid-template-columns: 100px 90px 150px minmax(180px, 1fr) 180px; gap: 12px; padding: 9px 8px; }
+.hs-inline-detail .sa-t { flex-wrap: wrap; }
+.hs-inline-detail .sa-t .sub { margin-right: auto; }
+.shk-view .hist-id-actions .cell-cp .cp { opacity: .72; }
+.shk-view .hist-id-actions .cell-cp .cp:hover { opacity: 1; }
+.main:has(.shk-view), .main[data-route="shk"] { flex: 1 1 auto; align-self: stretch; width: calc(100vw - var(--rail)); min-width: 0; max-width: none !important; margin: 0; padding-inline: clamp(8px, 1vw, 18px); }
+.main:has(.shk-view) > .view, .main[data-route="shk"] > .view,
+.main:has(.shk-view) .shk-view, .main[data-route="shk"] .shk-view, .shk-view .shk-body,
+.shk-view .shk-tabpanels, .shk-view .shk-tp, .shk-view .shk-history-wide, .shk-view .shk-tw { width: 100%; min-width: 0; max-width: none; }
+.shk-view .shk-history-wide { display: block; align-self: stretch; }
+.shk-view .shk-history-wide > .shk-tw { display: block; width: 100%; }
+.shk-writeoff-summary { display: inline-flex; align-items: baseline; justify-content: flex-end; gap: 8px; padding: 8px 12px; border: 1px solid color-mix(in oklab, var(--alarm) 28%, var(--line)); border-radius: 10px; background: color-mix(in oklab, var(--alarm) 7%, var(--surface-2)); white-space: nowrap; }
+.shk-writeoff-summary { align-items: flex-start; flex-direction: column; gap: 5px; white-space: normal; max-width: min(440px, 42vw); }
+.shk-writeoff-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.shk-writeoff-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--ink-3); font-size: 11.5px; line-height: 1.3; }
+.shk-writeoff-meta > span { display: inline-flex; align-items: center; gap: 4px; }
+.shk-writeoff-label { color: var(--ink-3); font-size: 12px; }
+.shk-writeoff-summary > b { display: inline-flex; align-items: baseline; gap: 0; color: var(--alarm); font: 650 17px/1.2 var(--font-d); }
+.shk-writeoff-summary .money { display: inline-flex; align-items: baseline; gap: 5px; }
+.shk-writeoff-summary .money .cc { font-size: 12px; color: inherit; }
+.shk-writeoff-summary .rub-price { color: var(--ink-2); font: 600 13px/1.2 var(--font); white-space: nowrap; }
+.shk-writeoff-summary .sk { display: inline-block; }
+@media (max-width: 760px) {
+  .hs-inline-detail { margin: 8px; }
+  .hs-inline-detail > .sa { padding: 12px; }
+  .hs-inline-detail .sa-row { grid-template-columns: 72px 64px 110px minmax(120px, 1fr); gap: 7px; }
+  .hs-inline-detail .sa-row > .sa-tr { grid-column: 3 / -1; }
+  .shk-writeoff-summary { justify-content: flex-start; flex-wrap: wrap; white-space: normal; }
+  .shk-writeoff-summary { max-width: 100%; }
+}
 .sa-f { font-size: 12px; color: var(--ink-3); }
 
 /* ---------- Попап «Оклейка» ---------- */
@@ -548,3 +661,8 @@
   .sa-row { grid-template-columns: 64px 60px 104px minmax(0, 1fr); }
   .sa-tr { display: none; }
 }
+/* ТЗ: карточка подсвечивается по виду последнего списания (спокойные тона) */
+.shk-hero.wo-lost { background: linear-gradient(180deg, color-mix(in oklab, var(--beacon) 9%, var(--surface)), var(--surface) 60%); border-color: color-mix(in oklab, var(--beacon) 35%, var(--line)); }
+.shk-hero.wo-hard { background: linear-gradient(180deg, color-mix(in oklab, var(--alarm) 9%, var(--surface)), var(--surface) 60%); border-color: color-mix(in oklab, var(--alarm) 35%, var(--line)); }
+.shk-reason { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 99px; font-size: 12px; font-weight: 600; background: color-mix(in oklab, var(--beacon) 16%, transparent); color: color-mix(in oklab, var(--beacon) 80%, var(--ink)); }
+.shk-reason.hard { background: var(--alarm-soft); color: var(--alarm); }

@@ -113,7 +113,8 @@ body::after {
 .shell { display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); min-height: 100vh; }
 .rail-slot { position: relative; }
 .col { min-width: 0; display: flex; flex-direction: column; }
-.main { flex: 1; width: 100%; max-width: 1440px; margin: 0 auto; padding: 8px var(--gutter) 64px; }
+.main { flex: 1; width: 100%; min-width: 0; max-width: none; margin: 0; padding: 8px var(--gutter) 64px; }
+.main:has(.shk-view) { max-width: none; }
 .view { display: block; animation: view-in var(--t3) var(--ease) both; }
 @keyframes view-in { from { opacity: 0; transform: translateY(6px); } }
 
@@ -169,7 +170,7 @@ body::after {
 
 /* ---------- Жоғарғы жол ---------- */
 .topbar { position: sticky; top: 0; z-index: 40; padding: 14px 0 10px; background: linear-gradient(var(--glass) 60%, transparent); backdrop-filter: blur(10px); }
-.topbar-in { max-width: 1440px; margin: 0 auto; padding: 0 var(--gutter); display: flex; align-items: center; gap: 18px; min-height: 52px; }
+.topbar-in { width: 100%; max-width: none; margin: 0; padding: 0 var(--gutter); display: flex; align-items: center; gap: 18px; min-height: 52px; }
 .crumb { font: 600 13px/1.2 var(--font); color: var(--ink-2); white-space: nowrap; display: flex; align-items: center; gap: 8px; min-width: 0; }
 .crumb b { font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; max-width: 28ch; }
 .cmd-dock { flex: 1 1 auto; min-width: 0; max-width: 760px; }
@@ -532,7 +533,7 @@ html[data-cursor="off"] .cursor-ring { display: none; }
 @keyframes stag { from { opacity: 0; transform: translateY(12px); } }
 
 /* ---------- RID көрінісі ---------- */
-.rid-view { max-width: 760px; margin: 6vh auto 0; }
+.rid-view { width: 100%; max-width: none; margin: 6vh 0 0; }
 .rid-big { font: 600 22px/1.3 var(--font-d); letter-spacing: .01em; word-break: break-all; }
 
 /* ---------- View Transitions ---------- */

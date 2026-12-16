@@ -167,7 +167,8 @@ function mount(outlet, ctx, mode, key, query) {
   const nameEl = h('h1.emp-name');
   const subEl = h('div.emp-sub');
   const statsEl = h('div.emp-stats');
-  const hero = h('section.card.spot.emp-hero', heroAva, h('div.emp-who', nameEl, subEl), statsEl);
+  const infoEl = h('dl.emp-info-kv');
+  const hero = h('section.card.spot.emp-hero', heroAva, h('div.emp-who', nameEl, subEl), infoEl);
 
   // басқару жолағы
   const seg = segmented({ items: PRE.map((p) => ({ id: p.id, label: p.label })), value: S.pre, onChange: onPreset });
@@ -257,8 +258,31 @@ function mount(outlet, ctx, mode, key, query) {
     histFio = S.fio || '';
     fill(histHost, empHistory(key, { at: S.at || Date.now(), name: S.fio || undefined, cc: countryOf(S.rows.find((r) => r.block)?.block) || undefined }));
   };
-  if (query?.get('tab') === 'hist') root.append(hero, histHost, bar, noteBox, stateBox, body);
-  else root.append(hero, bar, noteBox, stateBox, body, histHost);
+  // Финансовые разделы сотрудника намеренно разделены: операционная финкарточка
+  // не смешивается с расчётным тарификатором.
+  const finance = h('section.card.spot.emp-fin');
+  let financeTab = 'fin';
+  const financeMetric = (label, value, note, tone = 'route') => h('div.emp-fin-metric', h('span', label), h('b', { class: tone }, value), h('small', note));
+  const paintFinance = () => {
+    const isFin = financeTab === 'fin';
+    const seg = segmented({
+      items: [{ id: 'fin', label: 'Финкарточка', icon: 'layers' }, { id: 'tariff', label: 'Тарификатор', icon: 'tag' }],
+      value: financeTab,
+      onChange: (v) => ((financeTab = v), paintFinance()),
+    });
+    fill(
+      finance,
+      h('div.emp-fin-head', h('div', h('span.eyebrow', icon('layers', 14), 'Финансовая информация'), h('h3', isFin ? 'Финкарточка' : 'Тарификатор'), h('p.muted', isFin ? 'Операционные данные за выбранную смену' : 'Общий баланс и удержания сотрудника')), seg),
+      h('div.emp-fin-grid', ...(isFin
+        ? [financeMetric('Выработка за месяц', '182 ч', 'декабрь 2026', 'route'), financeMetric('Списания по ШК', '3', 'на сумму 191,65 BYN', 'alarm'), financeMetric('Возвраты / оприходования', '1', 'на сумму 63,55 BYN', 'arrive')]
+        : [financeMetric('Общий баланс', '+1 284,40 BYN', 'к выплате', 'arrive'), financeMetric('Штрафы', '0,00 BYN', 'за текущий период', 'route'), financeMetric('Вендинг', '−18,50 BYN', '2 использования', 'alarm')]),
+      ),
+    );
+  };
+  paintFinance();
+  // user 2026-12-15: «История сотрудника» әрқашан бірінші, пик таймлайнынан бұрын
+  if (isMx) root.append(hero, histHost);
+  else root.append(hero, histHost, finance);
   paintHist();
   outlet.append(root);
 
@@ -270,8 +294,10 @@ function mount(outlet, ctx, mode, key, query) {
       if (!heroAva.firstChild) heroAva.append(h('span.emp-mxico', icon('pin', 40)));
       fill(nameEl, key);
       nameEl.classList.add('is-mx');
+      infoEl.hidden = true;
     } else {
       const cc = countryOf(S.rows.find((r) => r.block)?.block) || D.empInfo(key).cc; // жалауша — пиктерінің складынан
+      const info = D.empInfo(key, { cc, name: S.fio || undefined });
       const see = D.canSeePerson(cc);
       if (S.avaFor !== S.fio + see) {
         S.avaFor = S.fio + see;
@@ -279,11 +305,20 @@ function mount(outlet, ctx, mode, key, query) {
       }
       const nm = S.fio || (S.ready || S.err ? D.empInfo(key, { cc }).name : '');
       fill(nameEl, cc ? flag(cc) : null, cc ? ' ' : null, !nm ? h('span.sk.emp-nsk') : see ? nm : h('span.pb-bl', { title: 'Полный ID доступен только руководителю' }, D.decoyName(key)));
+      const lastEv = D.skud(key, Date.now()).events.filter((e) => e.at <= Date.now()).pop();
+      const office = info.office?.name || D.OFFICES.find((o) => o.cc === cc)?.name || D.COUNTRIES[cc] || '—';
+      fill(infoEl,
+        h('dt', 'Должность'), h('dd', info.position || '—'),
+        h('dt', 'Департамент'), h('dd', info.department || '—'),
+        h('dt', 'Договор'), h('dd', h('span.pc-st' + (info.fired ? '.bad' : '.ok'), info.contract || (info.fired ? 'Неактивен' : 'Активен'))),
+        h('dt', 'Последний ЛО'), h('dd', office, lastEv ? h('small.muted', ` · ${dmy(lastEv.at)} ${hms(lastEv.at).slice(0, 5)}`) : null),
+      );
+      infoEl.hidden = !see;
     }
     const subs = isMx ? [] : [personBadge(key, { cc: countryOf(S.rows.find((r) => r.block)?.block) || D.empInfo(key).cc, at: S.at || undefined })];
     if (isMx && S.place) subs.push(chip(String(S.place.id || ''), { copy: true, label: t('МХ ID'), icon: 'pin' }), chip(String(S.place.wh || ''), { copy: true, label: t('Склад'), icon: 'warehouse' }));
     if (isMx) nameEl.dataset.copy = key;
-    if (S.pre === 'live') subs.push(h('span.emp-live', h('i'), t('тікелей')));
+    if (S.pre === 'live') subs.push(h('span.emp-live', h('i'), 'Активен'));
     fill(subEl, subs);
     // көрсеткіштер
     const mxs = new Set(S.rows.map((r) => r.mx).filter(Boolean));

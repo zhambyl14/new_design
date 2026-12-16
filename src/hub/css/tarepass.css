@@ -12,10 +12,10 @@
 .tp-abbr.t-PLT { background: linear-gradient(135deg, #16a34a, #0891b2); }
 .tp-tname { display: grid; line-height: 1.2; }
 .tp-tname small, .tp-mut { color: var(--ink-3); font-size: 12px; }
-.tp-body { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 1fr); gap: 14px; padding: 10px 14px; }
+.tp-body { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.35fr); gap: 12px; padding: 8px 14px; }
 @media (max-width: 1100px) { .tp-body { grid-template-columns: 1fr 1fr; } .tp-life { grid-column: 1 / -1; } .tp-tl { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); } .tp-tl li { grid-template-columns: 16px 1fr; } .tp-tl li small { grid-column: 2; } .tp-tl li:not(:last-child)::before { display: none; } }
 @media (max-width: 760px) { .tp-body { grid-template-columns: 1fr; } }
-.tp-stats { display: grid; gap: 6px; }
+.tp-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; grid-column: 1 / -1; }
 .tp-s { background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; display: grid; gap: 2px; transition: transform var(--t2) var(--ease), box-shadow var(--t2) var(--ease); }
 .tp-s:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
 .tp-s small { color: var(--ink-3); font-size: 11.5px; }
@@ -88,3 +88,10 @@
 .tp-route small { color: var(--ink-3); font-size: 11.5px; }
 @media (max-width: 1100px) { .tp-in { width: 130px; } .tp-route li { flex-basis: 100%; margin: 0 0 14px; } .tp-route li:not(:last-child)::after { display: none; } }
 .tp-sec td.num, .tp-sec td .code { white-space: nowrap; }
+.tp-decl-detail { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--surface); animation: up var(--t3) var(--ease) both; }
+.tp-decl-detail-h { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-bottom: 1px solid var(--line); background: var(--surface-2); }
+.tp-decl-detail-h .btn { margin-left: auto; }
+.tp-decl-wait { padding: 18px; color: var(--ink-3); }
+.tp-decl-detail .tbl { width: 100%; min-width: 780px; }
+.tp-sec tbody tr.is-click { cursor: pointer; }
+.tp-sec tbody tr.is-click:hover td { background: color-mix(in srgb, var(--route) 12%, transparent); }

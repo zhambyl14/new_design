@@ -14,11 +14,13 @@ import { closePop, denyModal, money, personBadge, popover, tabHref, tareBadge, w
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const enc = encodeURIComponent;
 const BI_FALLBACK = 'https://bi.wb.ru/env/all/dashboards/6364?sheetId=543';
-const wmsUrl = (shk) => `https://wms.wbwh.tech/goods/status/history?id=${enc(shk)}`;
-const discardUrl = (shk) => `https://wms.wbwh.tech/revision/shk-discard/shk-history?shk_input=${enc(shk)}%20`;
-const jobUrl = (shk) => `https://wbjob-admin.wb.ru/ru/revision/barcode/history?shk_id=${enc(shk)}`;
 const wbSite = (nm) => `https://www.wildberries.ru/catalog/${enc(nm)}/detail.aspx`;
 const camUrl = (cam, ms) => `https://lbb.wb.ru/v2/cameras/player/${cam}?date=${ms}`;
+const RUB_RATE = { kz: 0.19, by: 27.5, ru: 1, kg: 1.05, am: 0.24, uz: 0.0068 };
+const rubPrice = (amount, cc) => {
+  const v = Number(amount) * (RUB_RATE[String(cc || '').toLowerCase()] || 1);
+  return h('span.rub-price', ` | ≈ ${Math.round(v).toLocaleString('ru-RU')} ₽`);
+};
 
 function openExternal(url) {
   try {
@@ -131,7 +133,7 @@ const statusNo = (code) => (code ? 10 + (hash32(code) % 90) : '');
 
 // ---------- Таблица: приоритеты колонок вместо горизонтальной прокрутки ----------
 /** my prio (1..9) -> core prio: none = never hidden, 2 = hidden second, 3 = hidden first (core enhanceTable fits the table) */
-const corePrio = (p) => (!p || p <= 2 ? null : p <= 5 ? '2' : '3');
+const corePrio = (p) => (!p || p <= 1 ? null : p === 2 ? '2' : '3');
 /**
  * mkTable({key, cols:[{id,label,prio,min,nw,filter,num,render(row)}], rowEl(row, i)?, rowClass?, max, empty})
  * Приоритеты и фильтры отдаются ядру (core.enhanceTable): th[data-prio] прячутся при нехватке места (горизонтальной прокрутки нет),
@@ -147,7 +149,7 @@ function mkTable({ key, cols, rows = [], rowEl, rowClass, max = '72vh', empty = 
       h(
         'tr',
         cols.map((c) =>
-          h('th', { class: [c.num ? 'num' : '', c.nw ? 'nw' : ''].join(' ').trim(), dataset: { c: c.id, ...(corePrio(c.prio) ? { prio: corePrio(c.prio) } : {}), ...(c.filter ? { filter: '1' } : {}) }, style: c.min ? { minWidth: c.min + 'px' } : null, title: c.title }, c.label),
+          h('th', { class: [c.num ? 'num' : '', c.nw ? 'nw' : ''].join(' ').trim(), dataset: { c: c.id, ...(corePrio(c.prio) ? { prio: corePrio(c.prio) } : {}), ...(c.filter ? { filter: '1' } : {}), ...(c.exportAlways ? { exportAlways: '1' } : {}) }, style: c.min ? { minWidth: c.min + 'px' } : null, title: c.title }, c.label),
         ),
       ),
     ),
@@ -210,7 +212,7 @@ export async function render(outlet, params, query, ctx) {
 
   const S = {
     state: 'loading', err: null, rows: [], header: null, name: '', journey: null,
-    tab: 'hist', stop: null, q: '', sort: localStorage.getItem('imag-hub:shk-sort') === 'desc' ? 'desc' : 'asc', limit: 400, tableRows: [], retape: [],
+    tab: 'hist', stop: null, q: '', historyMode: 'all', sort: localStorage.getItem('imag-hub:shk-sort') === 'desc' ? 'desc' : 'asc', limit: 400, tableRows: [], retape: [],
     card: { state: 'idle', r: null },
     near: { state: 'idle', r: null, vols: {}, around: null },
     cam: { key: '', hits: [] },
@@ -220,6 +222,13 @@ export async function render(outlet, params, query, ctx) {
   const active = () => outlet.isConnected && !outlet.closest('[hidden]');
   const cleanups = [];
   const tables = [];
+  const inlineDrill = h('section.hs-inline-detail', { hidden: true, 'aria-live': 'polite' });
+  const showInlineDrill = (panel) => {
+    inlineDrill.replaceChildren(panel);
+    inlineDrill.hidden = false;
+    requestAnimationFrame(() => inlineDrill.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
+  };
+  const closeInlineDrill = () => { inlineDrill.hidden = true; inlineDrill.replaceChildren(); };
 
   // ---------- Каркас ----------
   const root = h('div.shk-view');
@@ -243,9 +252,73 @@ export async function render(outlet, params, query, ctx) {
   const priceCc = () => ccOfCurrency(cardCur()) || countryOf(S.journey?.lastPick?.block) || D.contour() || 'kz';
   const writeOffPrice = () => {
     const r = S.card.r;
-    const v = r?.lost?.price ?? r?.prices?.order;
-    return v == null ? null : { v, est: r?.lost?.price == null };
+    const events = (r?.wo || []).filter((x) => x.kind === 'wo');
+    const row = S.journey?.writeOff || [...S.rows].reverse().find((x) => x.ev === 'wog');
+    const hasWriteOff = !!row || !!r?.lost?.codes?.length || events.length > 0;
+    if (!hasWriteOff) return null;
+    const qty = Math.max(1, Number(r?.lost?.qty || r?.lost?.codes?.length || events.length || 1));
+    const eventTotal = events.reduce((sum, x) => sum + (Number(x.amount) || 0), 0);
+    const amount = r?.lost?.price != null ? Number(r.lost.price) * qty
+      : eventTotal || Number(row?.amount ?? row?.price ?? row?.sum) || (r?.prices?.order != null ? Number(r.prices.order) * qty : null);
+    return amount == null ? { v: null, qty, est: true }
+      : { v: amount, qty, est: r?.lost?.price == null && !eventTotal && row?.amount == null && row?.price == null && row?.sum == null };
   };
+
+  // Demo-flow для пятничного превью: списание по ШК / файлу с понятной валидацией.
+  function openWriteOffModal(initial = 'writeoff') {
+    const back = h('div.shk-drawer-back');
+    const box = h('aside.shk-drawer', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Операция с товаром' });
+    const isWrittenOff = S.tableRows.some((x) => x.ev === 'wog');
+    const st = { method: 'shk', type: '', comment: '', contractor: '', evidence: '', file: null, fileValid: false, fileMsg: '', mode: isWrittenOff ? 'responsible' : initial };
+    const close = () => {
+      document.removeEventListener('keydown', onKey);
+      back.classList.add('out');
+      setTimeout(() => back.remove(), 180);
+    };
+    const onKey = (e) => e.key === 'Escape' && close();
+    const paint = () => {
+      const valid = (st.mode === 'responsible' || st.mode === 'income' || !!st.type) && !!st.comment && !!st.contractor && (st.method !== 'file' || st.fileValid);
+      const methods = [
+        ['shk', 'По ШК', 'Один товар по текущему ШК'],
+        ['file', 'По файлу', 'Массовое списание из файла'],
+      ];
+      const reasons = ['ЧП', 'Кража', 'Списание ревизии', 'Остатки', 'Разделение ответственности на нескольких сотрудников'];
+      const contractors = ['Сотрудник (EMP)', 'ФПВЗ (FPV)', 'ППВЗ (PPV)', 'ПСЦ (PSC)', 'Офис ПВЗ (OFW)', 'Блок (AWH)', 'Продавец (SEL)', 'Перевозчик WB Drive (WBD)', 'Сотрудник фирменного ПВЗ (EMF)', 'Партнёр WB Курьер (CRR)', 'Самозанятые курьеры (DCC)'];
+      const validation = !(valid && st.evidence.trim())
+        ? h('div.shk-wo-validation', icon('alert', 15), h('b', 'Нельзя списать товар'), h('span', 'Выберите тип списания, готовый комментарий и контрагента.'))
+        : h('div.shk-wo-validation.ok', icon('check', 15), h('b', 'Проверка пройдена'), h('span', 'Товар доступен для списания, обязательные данные заполнены.'));
+      fill(
+        box,
+        h('div.shk-wo-head', h('div', h('span.eyebrow', icon('cross', 14), 'Операция с товаром'), h('h3', st.mode === 'income' ? 'Оприходовать' : st.mode === 'responsible' ? 'Сменить ответственного' : 'Списать товар'), h('p.muted', `ШК ${shk} · ${S.name || 'товар'}`)), h('button.btn.btn-icon.btn-ghost', { type: 'button', 'aria-label': 'Закрыть', on: { click: close } }, icon('x', 18))),
+        h('div.shk-drawer-modes', h('button.btn' + (st.mode === 'writeoff' ? '.btn-primary' : ''), { type: 'button', disabled: isWrittenOff, on: { click: () => ((st.mode = 'writeoff'), paint()) } }, 'Списание'), h('button.btn' + (st.mode === 'responsible' ? '.btn-primary' : ''), { type: 'button', disabled: !isWrittenOff, on: { click: () => ((st.mode = 'responsible'), paint()) } }, 'Смена ответственного')),
+        h('div.shk-wo-section', h('span.shk-wo-label', 'Способ выбора товара'), h('div.shk-wo-methods', methods.map(([id, title, desc]) => h('button.shk-wo-method' + (st.method === id ? '.on' : ''), { type: 'button', on: { click: () => ((st.method = id), paint()) } }, h('b', title), h('small', desc))))),
+        h('div.shk-wo-grid',
+          st.mode === 'responsible' ? null : h('label.field', h('span', 'Причина списания'), h('select.select', { value: st.type, on: { change: (e) => ((st.type = e.target.value), paint()) } }, h('option', { value: '' }, 'Выберите тип'), reasons.map((x) => h('option', { value: x, selected: x === st.type }, x)))),
+          h('label.field', h('span', 'Контрагент'), h('select.select', { value: st.contractor, on: { change: (e) => ((st.contractor = e.target.value), paint()) } }, h('option', { value: '' }, 'Выберите контрагента'), contractors.map((x) => h('option', { value: x, selected: x === st.contractor }, x)))),
+        ),
+        h('label.field', h('span', 'Стандартизированный комментарий'), h('select.select', { value: st.comment, on: { change: (e) => ((st.comment = e.target.value), paint()) } }, h('option', { value: '' }, 'Выберите комментарий'), ['Товар не найден по результатам проверки', 'Зафиксировано повреждение при приемке', 'Подтверждено старшим специалистом'].map((x) => h('option', { value: x, selected: x === st.comment }, x)))),
+        st.method === 'file' ? h('label.field', h('span', 'Файл со ШК (до 1000)'), h('input.input', { type: 'file', accept: '.csv,.xlsx', on: { change: async (e) => {
+          st.file = e.target.files?.[0] || null; st.fileValid = false; st.fileMsg = '';
+          if (st.file && !/\.(csv|xlsx)$/i.test(st.file.name)) st.fileMsg = 'Формат не поддерживается. Выберите CSV или XLSX.';
+          else if (st.file && /\.xlsx$/i.test(st.file.name)) st.fileMsg = 'XLSX выбран. Проверка таблицы будет доступна после подключения импорта.';
+          else if (st.file) {
+            const content = await st.file.text(); const ids = [...content.matchAll(/\b\d{11,13}\b/g)].map((m) => m[0]);
+            st.fileValid = ids.length > 0 && ids.length <= 1000;
+            st.fileMsg = ids.length > 1000 ? `Найдено ${ids.length} ШК; лимит — 1000.` : ids.length ? `Найдено ${ids.length} ШК. Предпросмотр готов.` : 'Файл пуст или ШК не найдены.';
+          }
+          paint();
+        } } }), h('small.muted', st.fileMsg || 'CSV / XLSX · максимум 1000 ШК')) : null,
+        h('label.field', h('span', 'Ссылка на подтверждение'), h('input.input', { value: st.evidence, placeholder: 'Вставьте ссылку на файл подтверждения', on: { input: (e) => { st.evidence = e.target.value; const b = box.querySelector('.shk-drawer-foot .btn-primary'); if (b) b.disabled = !(valid && st.evidence.trim()); } } })),
+        validation,
+        h('div.shk-drawer-foot', h('button.btn', { type: 'button', on: { click: close } }, 'Закрыть'), h('button.btn.btn-primary', { type: 'button', disabled: !valid || !st.evidence.trim(), on: { click: () => toast('Макет заполнен. Для реальной операции требуется подключение WMS.', 'ok') } }, icon('check', 14), 'Проверить данные')),
+      );
+    };
+    document.addEventListener('keydown', onKey);
+    back.append(box);
+    back.addEventListener('pointerdown', (e) => e.target === back && close());
+    document.body.append(back);
+    paint();
+  }
   /** Цепочка списаний: из карточки (wo) или синтез из строки WOG */
   const woEvents = () => {
     const j = S.journey;
@@ -276,85 +349,59 @@ export async function render(outlet, params, query, ctx) {
     return el;
   }
   function priceBlock() {
-    const r = S.card.r;
-    const pr = r?.prices;
     const wp = writeOffPrice();
     const cc = priceCc();
-    if (S.card.state === 'run' || S.card.state === 'idle') return h('div.shk-prices', ...[1, 2, 3].map(() => h('div.sk', { style: 'width:74px;height:36px;border-radius:8px' })));
-    const items = [];
-    if (pr) {
-      items.push(h('div.pr', h('small', 'Средняя'), h('b', money(pr.avg, cc, { flag: false }))));
-      items.push(h('div.pr', h('small', 'Заказ'), h('b', money(pr.order, cc, { flag: false }))));
-      items.push(h('div.pr', h('small', 'По сайту'), h('b', money(pr.site, cc, { flag: false }))));
-    }
-    return h('div.shk-prices', ...items, wp ? h('div.pr.is-wo', { title: wp.est ? 'Оценка по цене заказа' : 'Цена списания' }, h('small', 'Цена списания' + (wp.est ? ' ≈' : '')), h('b', money(wp.v, cc))) : null);
-  }
-  function woStrip() {
-    const j = S.journey;
-    const ev = woEvents();
-    const sold = j?.sold;
-    if (!ev.length && !sold) return null;
-    const inc = ev.find((e) => e.kind === 'income');
-    const lead = ev.length ? h('div.wo-lead', icon(inc ? 'package' : 'cross', 15), h('b', inc ? 'Оприходован' : 'Списание'), j?.writeOff ? h('span.sub', fullTime(j.writeOff.datetime)) : null) : null;
-    const rel = sold ? h('div.wo-rel', chip(fullTime(sold.datetime), { tone: 'sold', icon: 'cart', label: 'Релиз / продан', copy: fullTime(sold.datetime) })) : null;
-    return h('div.shk-wo', lead, ev.length ? h('div.wo-chain', woChain(ev, { cc: priceCc() })) : null, rel);
+    if (S.card.state === 'run' || S.card.state === 'idle') return h('div.shk-writeoff-summary', h('span', 'Списание'), h('span.sk', { style: 'width:150px;height:20px;border-radius:6px' }));
+    if (!wp) return null;
+    const row = S.journey?.writeOff || [...S.rows].reverse().find((x) => x.ev === 'wog');
+    const event = (S.card.r?.wo || []).filter((x) => x.kind === 'wo' || x.kind === 'rewo').slice(-1)[0];
+    const target = event?.to;
+    return h(
+      'div.shk-writeoff-summary',
+      h('div.shk-writeoff-head', h('span.shk-writeoff-label', 'Списано'), wp.v == null ? h('b.muted', 'Цена не указана') : h('b', money(wp.v, cc), rubPrice(wp.v, cc))),
+      h('div.shk-writeoff-meta',
+        row?.datetime ? h('span', icon('clock', 12), fullTime(row.datetime)) : null,
+        row?.desc ? h('span', row.desc) : null,
+        target?.id || target?.code ? h('span', `${CONTRAGENT[target.code] || target.name || 'Контрагент'} · ID ${target.id || target.code}`) : row?.resp ? h('span', `Ответственный · ID ${row.resp}`) : null,
+        row?.fio ? h('span', `Ответственный: ${row.fio}`) : null,
+      ),
+    );
   }
   function paintHero() {
     const j = S.journey;
-    hero.style.setProperty('--k', j?.writeOff ? 'var(--alarm)' : j?.sold ? 'var(--sold)' : 'var(--route)');
+    // ТЗ (коммент): списание по утере — карточка жёлтая + причина; подмена / кража / ЧП — красная (спокойные тона)
+    const woReason = S.card.r?.lost?.reason || '';
+    const hard = /подмен|краж|ЧП/i.test(woReason);
+    hero.style.setProperty('--k', 'var(--route)');
+    hero.classList.remove('wo-lost', 'wo-hard');
     const r = S.card.r;
     const hd = S.header || {};
     const name = r?.name || S.name;
 
-    const badges = h('div.shk-badges', h('span.shk-eyebrow', icon('hash', 14), 'Карточка товара'));
-    if (j?.writeOff) badges.append(chip(fullTime(j.writeOff.datetime), { tone: 'alarm', icon: 'cross', label: 'Списан', copy: fullTime(j.writeOff.datetime) }));
-    if (j?.sold) badges.append(chip(shortDt(j.sold.datetime), { tone: 'sold', icon: 'cart', label: 'Продан' }));
-    if (S.card.state === 'run') badges.append(h('span.shk-pending', h('i'), 'Загружаю карточку…'));
+    const badges = null;
 
     const chips = h('div.row-wrap.shk-chips');
     if (r?.nmId) {
       chips.append(
         h(
           'span.pc-nm',
-          chip(r.nmId, { copy: true, label: 'Артикул', icon: 'tag', tone: 'route' }),
-          h('a.btn.btn-ghost.btn-sm', { href: tabHref(`#/wo?art=${enc(r.nmId)}`), target: '_blank', rel: 'noopener', title: 'Отчёт «Списание / оприходование» по артикулу (откроется в новой вкладке)' }, icon('layers', 13), 'Отчёт по артикулу'),
-          h('a.btn.btn-ghost.btn-sm', { href: wbSite(r.nmId), target: '_blank', rel: 'noopener', title: 'Посмотреть на сайте', on: { click: (e) => (e.preventDefault(), openExternal(wbSite(r.nmId))) } }, icon('external', 13), 'На сайте'),
+          h('a.chip.t-route.pc-art', { href: wbSite(r.nmId), target: '_blank', rel: 'noopener', title: 'Открыть карточку товара в Wildberries' }, icon('tag', 13), h('small', 'Артикул'), h('b.code', String(r.nmId)), icon('external', 12)),
+          copyBtn(String(r.nmId)),
         ),
       );
     }
     if (r?.size && r.size !== '0') chips.append(chip(r.size, { label: 'Размер' }));
-    if (r?.brand) chips.append(chip(r.brand, { label: 'Бренд' }));
     if (r?.volume) chips.append(chip(fmt.ml(r.volume), { label: 'Объём' }));
-    if (r?.category) chips.append(h('span.sub.pc-cat', r.category));
 
     const seller = h('div.row-wrap.shk-seller');
-    if (r?.sellerName || r?.seller) {
-      seller.append(h('span.pc-sn', icon('user', 13), h('span', r.sellerName || 'Продавец')), r.seller ? chip(r.seller, { copy: true, label: 'Продавец ID' }) : null);
-    }
+    if (r?.seller) seller.append(chip(r.seller, { copy: true, label: 'Продавец ID' }));
     if (r?.supplier?.id) seller.append(chip(r.supplier.portal || r.supplier.id, { copy: true, label: 'Поставщик', icon: 'package', title: `${r.supplier.name || ''} (ID: ${r.supplier.id})` }));
 
-    const sts = stickersOf();
-    const stk = sts.length ? h('div.shk-stk', icon('layers', 13), h('small', sts.length > 1 ? 'ВБ стикеры (все, что были у товара)' : 'ВБ стикер'), sts.map((x) => chip(x, { copy: true }))) : null;
     const idLine = hd.id && String(hd.id) !== shk ? chip(String(hd.id), { copy: true, label: 'ID товара', icon: 'hash' }) : null;
 
-    const nodes = j ? railModel(j).filter((n) => n.type === 'wh' || n.type === 'pvz') : [];
-    const span = j?.stops.length ? j.stops[j.stops.length - 1].to - j.stops[0].from : 0;
-    const stats = h('div.shk-stats');
-    if (S.state === 'ok') {
-      const sa = stat('Станций', '0', { tone: 'route' });
-      const sb = stat('В пути', span ? fmt.dur(span) : '·');
-      const sc = stat('Строк', '0');
-      stats.append(sa, sb, sc);
-      countUp(sa.querySelector('.v'), nodes.length, { dur: 600 });
-      countUp(sc.querySelector('.v'), S.rows.length, { dur: 700 });
-    }
-    const acts = h(
-      'div.shk-acts',
-      h('button.btn.btn-ghost.btn-icon.btn-sm', { type: 'button', title: 'Обновить', on: { click: () => load(true) } }, icon('refresh', 16)),
-      h('button.btn.btn-ghost.btn-sm', { type: 'button', title: 'Открыть в WMS', on: { click: () => openExternal(wmsUrl(shk)) } }, 'WMS', icon('external', 13)),
-      h('button.btn.btn-ghost.btn-sm', { type: 'button', title: 'shk-discard', on: { click: () => openExternal(discardUrl(r?.goodsId || hd.id || shk)) } }, 'discard', icon('external', 13)),
-      h('button.btn.btn-ghost.btn-sm', { type: 'button', title: 'Открыть в wbjob', on: { click: () => openExternal(jobUrl(shk)) } }, 'wbjob', icon('external', 13)),
-      r?.nmId ? h('button.btn.btn-sm.shop', { type: 'button', title: 'Перейти в магазин', on: { click: () => openExternal(wbSite(r.nmId)) } }, icon('cart', 14), 'Магазин') : null,
+    const acts = h('div.shk-acts',
+      h('button.btn.btn-primary', { type: 'button', on: { click: () => openWriteOffModal('income') } }, icon('check', 14), 'Оприход'),
+      h('button.btn.btn-danger', { type: 'button', on: { click: openWriteOffModal } }, icon('cross', 14), 'Списать'),
     );
     fill(
       hero,
@@ -366,10 +413,8 @@ export async function render(outlet, params, query, ctx) {
         name ? h('div.shk-name', name) : S.state === 'loading' ? h('div.sk', { style: 'width:46%;height:22px;margin-top:6px' }) : null,
         h('div.row-wrap.shk-chips', idLine, chips.childNodes.length ? chips : null),
         seller.childElementCount ? seller : null,
-        stk,
       ),
-      h('div.shk-side', stats, priceBlock(), acts),
-      woStrip(),
+      h('div.shk-side', priceBlock(), acts),
     );
   }
   async function loadCard(force) {
@@ -573,7 +618,7 @@ export async function render(outlet, params, query, ctx) {
     const st = { w: 5, dir: 'all', same: false, rows: [], vols: {}, state: 'run', fio: '' };
     const ours = new Set([shk, S.header?.id, S.header?.sticker, S.card.r?.goodsId, ...stickersOf()].filter(Boolean).map(String));
     const body = h('div.sa');
-    const pop = popover(anchor, body, { side: 'right', cls: 'sa' });
+    showInlineDrill(body);
     const fio = r.fio && !isShared(r.fio) ? r.fio : '';
     const draw = () => {
       let rows = st.rows.filter((x) => !ours.has(String(x.id)) && !ours.has(String(x.sticker)));
@@ -583,7 +628,7 @@ export async function render(outlet, params, query, ctx) {
       if (st.same && r.tare) rows = rows.filter((x) => x.tare === r.tare);
       const head = h(
         'div.sa-h',
-        h('div.sa-t', icon('layers', 16), h('b', 'Попутные ШК'), h('span.sub', `сотрудник ${r.resp}${fio ? ' · ' + fio : ''} · пик ${hhmmss(r.ms)}`), h('button.sa-x', { type: 'button', 'aria-label': 'Закрыть', on: { click: closePop } }, icon('x', 14))),
+        h('div.sa-t', icon('layers', 16), h('b', 'Пики сотрудника рядом с этим временем'), h('span.sub', `сотрудник ${r.resp}${fio ? ' · ' + fio : ''} · пик ${hhmmss(r.ms)}`), h('button.sa-x', { type: 'button', 'aria-label': 'Закрыть', on: { click: closeInlineDrill } }, icon('x', 14))),
         h('div.sa-ctl', h('span.sa-l', 'Окно ±'), ...[5, 10, 15, 30, 60].map((w) => h('button.sa-c' + (st.w === w ? '.on' : ''), { type: 'button', on: { click: () => ((st.w = w), load()) } }, `${w} мин`))),
         h(
           'div.sa-ctl',
@@ -613,7 +658,6 @@ export async function render(outlet, params, query, ctx) {
         }
       }
       fill(body, head, list, h('div.sa-f', `${rows.length} ШК`, r.tare ? ` · из них в этой таре: ${sameN}` : '', st.rows.length ? '' : null));
-      pop.place?.();
     };
     async function load() {
       st.state = 'run';
@@ -662,18 +706,44 @@ export async function render(outlet, params, query, ctx) {
     );
   }
 
+  function tareProductsPop(anchor, r) {
+    const body = h('div.sa');
+    showInlineDrill(body);
+    const now = r.ms || Date.now();
+    const w = winOf(now - 60 * 60e3, now + 60 * 60e3);
+    const draw = (rows, error) => {
+      const list = error ? h('div.sa-empty', icon('alert', 16), 'Не удалось получить товары в таре') : rows.length ? h('ol.sa-list') : h('div.sa-empty', icon('package', 16), 'В этот момент товары не найдены');
+      if (!error && rows.length) rows.forEach((x) => list.append(h('li.sa-row.sa-tare-row', h('span.sa-tm', x.datetime || hhmmss(x.ms)), h('span.sa-id', h('a.code', { href: `#/shk/${enc(x.id || x.sticker)}`, target: '_blank', rel: 'noopener' }, x.sticker || x.id || '—')), h('span.sa-nm', h('b', x.name || x.desc || 'Товар')), h('span.sa-tr', x.emp || x.fio || '—'))));
+      fill(body, h('div.sa-h', h('div.sa-t', icon('package', 16), h('b', 'Товары в таре на этот момент'), h('span.sub', `${r.tare} · ${rows.length} шт.`), h('button.sa-x', { type: 'button', 'aria-label': 'Закрыть', on: { click: closeInlineDrill } }, icon('x', 14)))), list);
+    };
+    fill(body, h('div.sa-h', h('div.sa-t', icon('package', 16), h('b', 'Товары в таре на этот момент'), h('span.sub', `${r.tare} · ${hhmmss(r.ms)}`), h('button.sa-x', { type: 'button', 'aria-label': 'Закрыть', on: { click: closeInlineDrill } }, icon('x', 14)))), h('div.sa-load', skeleton(5)));
+    send({ type: 'view-tare', tare: String(r.tare), tareType: r.tareType || 'CON', w: { pbDate: w.pbDate, pbTime: w.pbTime, peDate: w.peDate, peTime: w.peTime } }, 120000).then((res) => draw((res?.rows || []).slice(0, 160), !res?.ok));
+  }
+
   const empCell = (r) => {
-    const isOwner = r.ev === 'wog' || isIncomeRow(r);
-    if (!r.resp || isOwner) return dot();
-    const cc = countryOf(r.block) || undefined;
-    const masked = !D.canSeePerson(cc);
-    const kids = [personBadge(r.resp, { cc, at: r.ms, mx: r.mx, shk })];
-    if (!masked) kids.push(h('button.sa-btn', { type: 'button', title: 'Попутные ШК этого сотрудника рядом по времени', on: { click: (e) => (e.stopPropagation(), sameShkPop(e.currentTarget, r)) } }, icon('layers', 12), 'ШК'));
-    return h('span.emp-c', kids);
+    if (!r.resp) return dot();
+    const at = encodeURIComponent(r.ms || '');
+    const href = `#/emp/${enc(r.resp)}?tab=hist&at=${at}`;
+    return h(
+      'span.cell-cp.hist-id-actions',
+      h('span.cell-cp', h('a.code', { href, title: 'Открыть историю сотрудника на это время' }, r.resp), copyBtn(r.resp)),
+      h('button.hist-context hist-context-inline', { type: 'button', title: 'Пики сотрудника в этом месте', on: { click: (e) => (e.stopPropagation(), sameShkPop(e.currentTarget, r)) } }, icon('layers', 12), 'Пики'),
+    );
+  };
+  const historyTareCell = (r) => {
+    if (!r.tare) return dot();
+    const type = r.tareType || 'CON';
+    const at = encodeURIComponent(r.ms || '');
+    return h(
+      'span.cell-cp.hist-id-actions',
+      h('span.cell-cp', tareLink(r.tare, { type, at: r.ms, shk }), copyBtn(r.tare)),
+      h('button.hist-context hist-context-inline', { type: 'button', title: 'Товары, положенные в тару в этот момент', on: { click: (e) => (e.stopPropagation(), tareProductsPop(e.currentTarget, r)) } }, icon('package', 12), 'ШК'),
+    );
   };
   const fioCell = (r) => {
     const isOwner = r.ev === 'wog' || isIncomeRow(r);
-    if (!r.resp || isOwner) return dot();
+    if (!r.resp) return dot();
+    if (isOwner) return r.fio || r.responsibleName || h('span.sub', `ID ${r.resp}`);
     const cc = countryOf(r.block) || undefined;
     if (!D.canSeePerson(cc)) return h('span.blur-n', { title: 'Полный ID доступен только руководителю', on: { copy: (e) => e.preventDefault(), contextmenu: (e) => e.preventDefault() } }, D.decoyName(r.resp));
     return h('div', r.fio || dot(), r.genericResp ? h('div.sub', `в WMS: ${r.genericFio || r.genericResp}`) : null);
@@ -691,23 +761,28 @@ export async function render(outlet, params, query, ctx) {
       r.desc ? h('div.sub.st-d', r.desc) : null,
     );
   };
+  const fioCamCell = (r) => {
+    const camera = r.mx && !noBlock(r.block) && !/^Office|^Офис/i.test(r.mx)
+      ? h('a.cam-a', { href: camUrl(camOf(r), r.ms), target: '_blank', rel: 'noopener', title: 'Открыть камеру на это время (демо)' }, icon('camera', 14), 'Камера')
+      : null;
+    return h('div.shk-fio-cam', fioCell(r), camera);
+  };
   const HC = [
-    { id: 'dt', label: 'Дата, время', prio: 1, min: 92, nw: 1, render: (r) => dt2(r.datetime) },
-    { id: 'sticker', label: 'ВБ стикер', prio: 3, min: 98, nw: 1, render: (r) => (r.sticker ? h('span.cell-cp', h('span.code', r.sticker), copyBtn(r.sticker)) : dot()) },
-    { id: 'sid', label: 'ID статуса', prio: 5, min: 52, nw: 1, render: (r) => (r.status ? h('span.code.sid', String(statusNo(r.status))) : dot()) },
-    { id: 'status', label: 'Статус', prio: 1, min: 140, filter: 1, render: statusCell },
-    { id: 'mx', label: 'Код МХ / ПВЗ', prio: 2, min: 112, filter: 1, render: (r) => (r.mx ? h('span.mx', r.mx) : dot()) },
-    { id: 'place', label: 'Place cod', prio: 6, min: 64, nw: 1, render: (r) => (r.mx ? h('span.code', String(9000 + (hash32(r.mx) % 999))) : dot()) },
-    { id: 'office', label: 'Наименование, ID офиса', prio: 2, min: 118, filter: 1, render: (r) => (noBlock(r.block) ? dot() : h('span.blk', blockFlag(r.block), h('span', blockName(r.block), h('div.sub', 'ID ' + blockId(r.block))))) },
-    { id: 'block', label: 'Блок с ID', prio: 6, min: 118, filter: 1, render: (r) => (noBlock(r.block) ? dot() : h('span.nw-t', r.block)) },
-    { id: 'tareType', label: 'Тип тары', prio: 4, min: 50, nw: 1, filter: 1, render: (r) => r.tareType || dot() },
-    { id: 'tare', label: 'ID тары', prio: 2, min: 132, nw: 1, render: (r) => (r.tare ? tareBadge(r.tare, { at: r.ms, shk }) : dot()) },
-    { id: 'user', label: 'User ID', prio: 7, min: 70, nw: 1, render: (r) => (r.resp ? h('span.cell-cp', h('span.code', String(2000000 + (Number(r.resp) % 900000))), copyBtn(String(2000000 + (Number(r.resp) % 900000)))) : dot()) },
-    { id: 'emp', label: 'ID сотрудника', prio: 1, min: 176, nw: 1, filter: 1, render: empCell },
-    { id: 'fio', label: 'ФИО', prio: 3, min: 118, filter: 1, render: fioCell },
-    { id: 'resp', label: 'ID ответственного за списание / оприходование', title: 'ID ответственного за списание / оприходование', prio: 6, min: 130, nw: 1, render: respCell },
-    { id: 'cam', label: 'Камеры', prio: 5, min: 52, nw: 1, render: (r) => (r.mx && !noBlock(r.block) && !/^Office|^Офис/i.test(r.mx) ? h('a.cam-a', { href: camUrl(camOf(r), r.ms), target: '_blank', rel: 'noopener', title: 'Открыть камеру на это время (демо)' }, icon('camera', 15)) : dot()) },
-    { id: 'src', label: 'Источник данных', prio: 4, min: 66, nw: 1, filter: 1, render: (r) => h('span.src-pill' + (r.genericResp ? '.is-disc' : ''), r.genericResp ? 'shk-discard' : 'WMS') },
+    { id: 'dt', label: 'Дата и время', prio: 1, min: 138, nw: 1, render: (r) => dt2(r.datetime) },
+    { id: 'sticker', label: 'ВБ стикер', prio: 1, min: 126, nw: 1, render: (r) => (r.sticker ? h('span.cell-cp', h('span.code', r.sticker), copyBtn(r.sticker)) : dot()) },
+    { id: 'status', label: 'Статус', prio: 1, min: 126, filter: 1, render: statusCell },
+    { id: 'desc', label: 'Описание', prio: 1, min: 180, filter: 1, render: (r) => r.desc || dot() },
+    { id: 'mx', label: 'МХ / ПВЗ', prio: 1, min: 150, filter: 1, render: (r) => r.mx ? h('span.mx', r.mx) : dot() },
+    { id: 'warehouse', label: 'Склад', prio: 2, min: 128, filter: 1, render: (r) => r.warehouse || r.officeName || blockName(r.block) || dot() },
+    { id: 'block', label: 'Блок', prio: 2, min: 130, filter: 1, render: (r) => (noBlock(r.block) ? dot() : h('span.blk', blockFlag(r.block), h('span', blockName(r.block), h('div.sub', 'ID ' + blockId(r.block))))) },
+    { id: 'counterpartyType', label: 'Тип тары / контрагента', prio: 2, min: 150, filter: 1, render: (r) => r.tareType || r.counterpartyType || (r.tare ? 'CON' : dot()) },
+    { id: 'tare', label: 'ID тары', prio: 1, min: 140, nw: 1, render: historyTareCell },
+    { id: 'ws', label: 'Путевой лист', prio: 2, min: 140, render: (r) => r.ws ? h('a.code', { href: `#/ws/${enc(r.ws)}` }, r.ws) : dot() },
+    { id: 'carrier', label: 'Перевозчик', prio: 3, min: 150, filter: 1, render: (r) => r.carrier || dot() },
+    { id: 'emp', label: 'ID сотрудника / ответственного', prio: 1, min: 160, nw: 1, filter: 1, render: empCell },
+    { id: 'fioCam', label: 'ФИО / ответственный', prio: 2, min: 170, filter: 1, render: fioCell },
+    { id: 'camera', label: 'Камеры', prio: 3, min: 100, render: (r) => { const c = fioCamCell(r).querySelector('.cam-a'); return c || dot(); } },
+    { id: 'source', label: 'Источник данных', prio: 3, min: 130, filter: 1, exportAlways: true, render: (r) => r.source || r.src || r.dataSource || 'WMS' },
   ];
   const prevLoadBlock = new Map();
   /** Погрузка / выгрузка — отдельная строка на всю ширину: перевозчик, ПЛ, офисы, время */
@@ -751,7 +826,7 @@ export async function render(outlet, params, query, ctx) {
     },
     rowClass,
   });
-  const searchIn = h('input.input', { type: 'search', placeholder: 'Поиск: МХ, статус, тара, сотрудник', 'aria-label': 'Поиск в таблице' });
+  const searchIn = h('input.input', { type: 'search', placeholder: 'Поиск по ШК / стикеру, статусу, таре, сотруднику', 'aria-label': 'Поиск по ШК или стикеру' });
   const countEl = h('span.hs-count.muted');
   const filterHost = h('span.hs-filter');
   const moreBtn = h('button.btn.btn-sm', { type: 'button', hidden: true, on: { click: () => ((S.limit += 400), applyTable()) } });
@@ -765,15 +840,22 @@ export async function render(outlet, params, query, ctx) {
     },
   });
   const legend = h('span.hs-legend', h('i.lg.tone-release', 'Релиз / продажа'), h('i.lg.tone-retape', 'Оклейка'), h('i.lg.tone-load', 'Погрузка'), h('i.lg.tone-unload', 'Выгрузка'), h('i.lg.tone-wog', 'Списан'));
-  const bar = h('div.hs-bar', h('div.search', icon('search', 15), searchIn), filterHost, legend, h('span.grow'), countEl, sortSeg);
+  const historyMode = segmented({ items: [{ id: 'all', label: 'Вся история' }, { id: 'operations', label: 'Списания / оприход' }], value: S.historyMode, onChange: (v) => ((S.historyMode = v), applyTable()) });
+  const clearTableFilters = h('button.btn.btn-sm.btn-ghost', { type: 'button', on: { click: () => {
+    S.q = ''; searchIn.value = ''; S.stop = null; S.historyMode = 'all'; historyMode.set('all');
+    histTbl.wrap.querySelector('.tf-clear')?.click();
+    applyTable();
+  } } }, icon('x', 13), 'Очистить фильтры');
+  const bar = h('div.hs-bar', h('div.search', icon('search', 15), searchIn), historyMode, filterHost, h('span.grow'), clearTableFilters, countEl, sortSeg);
   searchIn.addEventListener('input', () => ((S.q = searchIn.value.trim().toLowerCase()), (S.limit = 400), applyTable()));
-  const histCard = h('section.card.spot.flush.hs-card', h('header.card-h', h('h3.card-t', icon('table', 16), 'История по ШК'), h('span.grow')), bar, histTbl.wrap, h('div.hs-more', moreBtn));
+  const histCard = h('section.card.spot.flush.hs-card.shk-history-wide', h('header.card-h', h('h3.card-t', icon('table', 16), 'История по ШК'), h('span.grow')), bar, histTbl.wrap, h('div.hs-more', moreBtn), inlineDrill);
   tables.push(histTbl);
 
   function applyTable() {
     const base = S.tableRows;
     let rows = base;
     if (S.stop) rows = rows.filter((r) => (S.stop === 'wog' ? r.ev === 'wog' : r._stop === S.stop));
+    if (S.historyMode === 'operations') rows = rows.filter((r) => r.ev === 'wog' || isIncomeRow(r));
     if (S.q) rows = rows.filter((r) => `${r.datetime} ${r.status} ${r.desc} ${r.block} ${r.mx} ${r.tare} ${r.resp} ${r.fio} ${r.sticker}`.toLowerCase().includes(S.q));
     const ordered = S.sort === 'desc' ? [...rows].reverse() : rows;
     const shown = ordered.slice(0, S.limit);
@@ -955,10 +1037,10 @@ export async function render(outlet, params, query, ctx) {
   // ---------- Панель табов (ТЗ) ----------
   const TABS = [
     { id: 'hist', label: 'История по ШК', icon: 'table' },
-    { id: 'route', label: 'Маршрут товара', icon: 'route' },
+    { id: 'card', label: 'Карточка товара', icon: 'package' },
     { id: 'pvz', label: 'Статусы товара на ПВЗ', icon: 'pin', key: 'rid' },
+    { id: 'rid', label: 'Информация RID', icon: 'cart', key: 'rid' },
     { id: 'defect', label: 'Информация об отметках брака', short: 'Отметки брака', icon: 'alert', key: 'rid' },
-    { id: 'rid', label: 'История RID', icon: 'cart', key: 'rid' },
     { id: 'ali', label: 'Посылка AliExpress', icon: 'package', key: 'rid' },
   ];
   const BUILD = {};
@@ -968,7 +1050,7 @@ export async function render(outlet, params, query, ctx) {
   void rnd;
   const demoTag = () => h('span.demo-tag', { title: 'Источник данных ещё не подключён: показаны демо-данные' }, 'демо-данные');
   const tabHead = (title, ic, ...extra) => h('header.card-h', h('h3.card-t', icon(ic, 16), title), h('span.grow'), ...extra);
-  histPanel.append(histCard, railMini.card, grid);
+  histPanel.append(histCard);
   tabPanels.append(histPanel);
 
   function paintTabs() {
@@ -1026,10 +1108,49 @@ export async function render(outlet, params, query, ctx) {
     });
   };
 
-  // --- Маршрут товара ---
-  BUILD.route = (el) => {
-    if (!el.contains(railFull.card)) fill(el, railFull.card);
+  // --- Карточка товара + маршрут (ТЗ 4.2) ---
+  function openStickerImport() {
+    const back = h('div.shk-import-back');
+    const box = h('section.shk-import-dialog', { role: 'dialog', 'aria-modal': 'true' });
+    const close = () => { removeEventListener('keydown', onKey, true); back.remove(); };
+    const msg = h('div.shk-import-result', 'Выберите CSV или XLSX. Лимит — 1000 ШК.');
+    const onKey = (e) => e.key === 'Escape' && close();
+    const input = h('input.input', { type: 'file', accept: '.csv,.xlsx', on: { change: async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      if (!/\.(csv|xlsx)$/i.test(file.name)) { msg.textContent = 'Ошибка: поддерживаются только .csv и .xlsx'; return; }
+      if (/\.csv$/i.test(file.name)) {
+        const txt = await file.text();
+        const ids = [...txt.matchAll(/\b\d{11,13}\b/g)].map((m) => m[0]);
+        msg.textContent = ids.length > 1000 ? `Ошибка: найдено ${ids.length} ШК, максимум 1000.` : ids.length ? `Предпросмотр: найдено ${ids.length} ШК. Импорт готов к проверке.` : 'Ошибка: файл пуст или ШК не найдены.';
+      } else msg.textContent = `${file.name} выбран. Предпросмотр XLSX потребует импорта библиотеки; загрузка в макете не отправляется.`;
+    } } });
+    fill(box, h('div.shk-wo-head', h('div', h('h3', 'Обогатить файл ШК / стикер'), h('p.muted', 'Проверка файла перед импортом')),
+      h('button.btn.btn-icon.btn-ghost', { type: 'button', on: { click: close }, 'aria-label': 'Закрыть' }, icon('x', 18))),
+      h('p', 'Выберите файл .csv или .xlsx с ШК (максимум 1000 ШК).'), input, msg,
+      h('div.shk-drawer-foot', h('button.btn', { type: 'button', on: { click: close } }, 'Закрыть')));
+    back.append(box); back.addEventListener('pointerdown', (e) => e.target === back && close());
+    addEventListener('keydown', onKey, true); document.body.append(back);
+  }
+  const priceValue = (v, cc) => v == null ? dot() : h('button.shk-price-import', { type: 'button', title: 'Загрузить файл ШК / стикеров', on: { click: openStickerImport } }, h('b', money(v, cc)), rubPrice(v, cc));
+  BUILD.card = (el) => {
     if (!S.journey) railFull.skel();
+    const r = S.card.r || {};
+    const cc = priceCc();
+    const priceRows = [
+      ['Цена сайта', r.prices?.site], ['Цена заказа', r.prices?.order], ['Средняя цена', r.prices?.avg], ['Стоимость товара', r.prices?.cost ?? r.prices?.order],
+    ].map(([label, value]) => h('div.shk-attr-price', h('span', label), priceValue(value, cc)));
+    const attributes = h('section.card.spot.flush.shk-product-attributes',
+      tabHead('Атрибуты товара', 'package', S.card.state === 'ok' ? null : demoTag()),
+      h('div.shk-product-grid',
+        h('button.shk-product-image', { type: 'button', on: { click: () => lightbox(Array.from({ length: Math.min(r.pics || 3, 6) }, (_, i) => ({ src: productArt(r.nmId || shk, r.name || S.name, i, true), cap: `${r.name || S.name || shk} · фото ${i + 1}` })), 0) } }, h('img', { src: productArt(r.nmId || shk, r.name || S.name, 0, true), alt: r.name || S.name || 'Товар' }), h('span', icon('zoom', 15), 'Увеличить')),
+        h('div.shk-product-attrs',
+          ...[['Категория', r.category], ['Размер', r.size], ['Бренд', r.brand], ['Поставщик', r.supplier?.name || r.supplier?.portal || r.supplier?.id], ['Продавец', r.sellerName || r.seller]].map(([k,v]) => v ? h('div.shk-attr-row', h('span',k), h('b',String(v))) : null),
+          h('div.shk-attr-prices', ...priceRows),
+        ),
+      ),
+    );
+    fill(el, attributes, railFull.card);
     const j = S.journey;
     if (j && !el.querySelector('.rt-sum')) {
       const nodes = railModel(j).filter((n) => n.stop);
@@ -1067,7 +1188,7 @@ export async function render(outlet, params, query, ctx) {
       ['Возврат с ПВЗ', 864e5 * 3, 'OPS', 'B-03', 1190, 'Онлайн'],
       ['Передан в обратную логистику', 864e5 * 3.2, 'OPS', 'B-03', 0, ''],
     ].slice(0, 3 + Math.floor(r() * 3));
-    const rows = steps.map(([st, off, code, cell, price, pay], i) => ({ ms: t0 + off, st, code, cell, price, pay, i, office, oid, rid, sticker, p: person(i + 40, cc), client: String(7000000 + Math.floor(r() * 2999999)), scan: String(Math.floor(r() * 9e11)).padStart(12, '3'), src: pick(r, ['ПВЗ-терминал', 'Приложение курьера', 'WMS']) }));
+    const rows = steps.map(([st, off, code, cell, price], i) => ({ ms: t0 + off, st, code, cell, price, pay: 'CASH', i, office, oid, rid, sticker, p: person(i + 40, cc), client: String(7000000 + Math.floor(r() * 2999999)), scan: String(Math.floor(r() * 9e11)).padStart(12, '3'), src: pick(r, ['ПВЗ-терминал', 'Приложение курьера', 'WMS']) }));
     const cols = [
       { id: 'pvz', label: 'МХ / ПВЗ', prio: 2, min: 130, filter: 1, render: (x) => h('span.blk', flag(cc), h('span', x.office, h('div.sub', 'ID ' + x.oid))) },
       { id: 'dt', label: 'Дата, время', prio: 1, min: 92, nw: 1, render: (x) => dt2(dtStr(x.ms)) },
@@ -1083,7 +1204,6 @@ export async function render(outlet, params, query, ctx) {
       { id: 'pay', label: 'Тип оплаты', prio: 6, min: 80, nw: 1, filter: 1, render: (x) => x.pay || dot() },
       { id: 'barcode', label: 'Баркод', prio: 9, min: 100, nw: 1, render: (x) => h('span.code', String(2000000000000 + (hash32(x.sticker + x.i) % 999999999999))) },
       { id: 'client', label: 'Id клиента', prio: 7, min: 80, nw: 1, render: (x) => h('span.cell-cp', h('span.code', x.client), copyBtn(x.client)) },
-      { id: 'src', label: 'Источник статуса', prio: 5, min: 110, filter: 1, render: (x) => x.src },
       { id: 'scan', label: 'Скан код', prio: 9, min: 100, nw: 1, render: (x) => h('span.code', x.scan) },
       { id: 'shkc', label: 'ШК код', prio: 8, min: 100, nw: 1, render: () => h('span.code', shk) },
     ];
@@ -1163,7 +1283,7 @@ export async function render(outlet, params, query, ctx) {
   // --- Посылка AliExpress (ТЗ 3.6, демо) ---
   BUILD.ali = (el) => {
     const r = D.rng(seed + 47);
-    if (seed % 2) return fill(el, h('section.card.spot.shk-tcard', tabHead('Посылка AliExpress', 'package', demoTag()), emptyState('Связанной посылки AliExpress нет', { icon: 'package' })));
+    if (!(S.card.r?.ali ?? !(seed % 2))) return fill(el, h('section.card.spot.shk-tcard', tabHead('Посылка AliExpress', 'package', demoTag()), emptyState('Связанной посылки AliExpress нет', { icon: 'package' })));
     const base = baseMs();
     const ord = '8' + String(Math.floor(r() * 1e15)).padStart(15, '0');
     const trk = 'LP' + String(Math.floor(r() * 1e14)).padStart(14, '0') + 'RU';
@@ -1178,6 +1298,7 @@ export async function render(outlet, params, query, ctx) {
     add('Логистика', 'AliExpress Standard · СЦ Минск Привольный');
     add('Дата заказа', dtStr(base - 864e5 * 14).slice(0, 16));
     add('Вес посылки', `${(0.4 + r() * 1.8).toFixed(2)} кг`);
+    add('Комментарий', h('span', pick(r, ['Посылка вскрыта, вложение на месте', 'Без повреждений', 'Упаковка помята, товар цел', 'Вес совпадает с декларацией'])));
     const tl = h('ol.ali-tl', ...steps.map(([s, d], i) => h('li' + (i <= cur ? '.on' : '') + (i === cur ? '.cur' : ''), h('i'), h('div', h('b', s), h('span.sub', dtStr(base - 864e5 * d).slice(0, 16))))));
     fill(el, h('section.card.spot.flush.hs-card.shk-tcard', tabHead('Посылка AliExpress', 'package', demoTag()), h('div.ali-grid', h('div.shk-tbody', kv), h('div.ali-t', tl))));
   };
@@ -1196,7 +1317,7 @@ export async function render(outlet, params, query, ctx) {
     paintOrder();
     applyTable();
     repaintTabs();
-    BUILD.route && built.route && BUILD.route(built.route);
+    BUILD.card && built.card && BUILD.card(built.card);
   }
 
   function prepare(r) {

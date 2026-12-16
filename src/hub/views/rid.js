@@ -345,19 +345,19 @@ export function render(outlet, params) {
     ),
   );
   if (!d) {
-    root.append(h('div.rid-empty', [['История RID', 'Хронология статусов позиции заказа', 'clock'], ['Статус товара на ПВЗ', 'Операции на МХ/ПВЗ', 'pin'], ['Отметки брака', 'Дефекты и фото по товару', 'alert'], ['История заказов', 'Товары, заказы и возвраты клиента', 'cart']].map(([a, b, ic], i) => h('div.rid-ec', { style: { '--i': i } }, h('span.ic', icon(ic, 22)), h('b', a), h('small', b)))));
+    root.append(h('div.rid-empty', [['История RID', 'Хронология статусов позиции заказа', 'clock'], ['Статус товара на ПВЗ', 'Операции на МХ/ПВЗ', 'pin'], ['Отметки брака', 'Дефекты и фото по товару', 'alert'], ['Заявки на возврат', 'Заявки клиента на возврат товара', 'package']].map(([a, b, ic], i) => h('div.rid-ec', { style: { '--i': i } }, h('span.ic', icon(ic, 22)), h('b', a), h('small', b)))));
     return;
   }
   const state = { sub: 'items', from: dstr(d.ordered - 30 * DAY), to: dstr(d.ordered + 10 * DAY) };
   const host = h('div.rid-host');
   const cache = {};
-  const makers = { history: () => tabHistory(d), pvz: () => tabPvz(d), marks: () => tabMarks(d), orders: () => tabOrders(d, state) };
+  const makers = { history: () => tabHistory(d), pvz: () => tabPvz(d), marks: () => tabMarks(d), returns: () => h('div.rid-pane', subReturns(d)) };
   const show = (id) => {
     cache[id] ||= makers[id]();
     host.replaceChildren(h('div.rid-fade', cache[id]));
   };
   const tb = tabs({
-    items: [{ id: 'history', label: 'История RID', count: d.history.length }, { id: 'pvz', label: 'Статус товара на ПВЗ', count: d.pvz.length }, { id: 'marks', label: 'Информация об отметках брака', count: d.marks.length }, { id: 'orders', label: 'История заказов', count: d.orders.length }],
+    items: [{ id: 'history', label: 'История RID', count: d.history.length }, { id: 'pvz', label: 'Статус товара на ПВЗ', count: d.pvz.length }, { id: 'marks', label: 'Информация об отметках брака', count: d.marks.length }, { id: 'returns', label: 'Заявки на возврат', count: d.reqs.length }],
     value: 'history',
     onChange: show,
   });

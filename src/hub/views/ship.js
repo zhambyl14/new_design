@@ -213,7 +213,7 @@ export function render(outlet, params, query, ctx) {
     const carriers = rows.map((r) => carrierCard({ carrier: r.carrier }, r.pl));
     fill(out1, h('div.sh-res',
       h('div.sh-sub', h('h4', 'Передача ', h('span.code', no), copyBtn(no)), h('span.sh-cnt', `ПЛ: ${rows.length}`),
-        h('button.btn.btn-sm', { type: 'button', on: { click: () => downloadCsv(`peredacha-${no}.csv`, cols.map((c) => c.label), rows.map((r) => [fmtDT(r.at), no, r.pl, KIND_L[r.kind] + ' / ' + TYPE_L[r.type], r.act, r.load.id, r.load.name, r.unload.id, r.unload.name])) } }, icon('arrow', 14), 'Экспорт CSV')),
+        null),
       ...carriers,
       table({ cols, rows, rowClass: (r) => (r.type === 'kgt' ? 'sh-r-kgt' : r.type === 'sbor' ? 'sh-r-sbor' : '') })));
   }
@@ -280,7 +280,7 @@ export function render(outlet, params, query, ctx) {
       cntEl.textContent = `Показано: ${shown.length} из ${pl.rows.length}`;
     }
 
-    const exportBtn = h('button.btn.btn-sm', { type: 'button', on: { click: () => downloadCsv(`pl-${no}.csv`, cols.map((c) => c.label), shown.map((r) => [r.tare, KIND_L[r.kind] + ' / ' + TYPE_L[r.type], r.act, fmtDT(r.at), r.unload.id, r.unload.name, r.load.id, r.load.name])) } }, icon('arrow', 14), 'Экспорт CSV');
+    const exportBtn = null;
 
     const woCols = [
       { label: 'Передача', render: (r) => tareLink(r.tare, r.at) },
@@ -296,7 +296,7 @@ export function render(outlet, params, query, ctx) {
       title: 'Списанные ШК из этого ПЛ (только WBD)', icon: 'alert', cls: 'sh-card sh-wo',
       actions: [
         h('button.btn.btn-sm', { type: 'button', on: { click: () => (!D.can('writeoff') ? denyModal() : pl.carrier.cc !== D.contour() ? countryBlock(pl.carrier.name, 'carrier') : toast('Демо: списание на перевозчика не выполняется', 'ok')) } }, icon('truck', 14), 'Списать на перевозчика'),
-        h('button.btn.btn-sm', { type: 'button', on: { click: () => downloadCsv(`pl-${no}-writeoff.csv`, ['Передача', 'ШК', 'Время списания', 'Комментарий', 'Сумма', 'Контрагент', 'ID виновного', 'ID ответственного'], wo.map((r) => [r.tare, r.shk, fmtDT(r.at), r.comment, r.amount + ' ' + D.curOf(pl.carrier.cc), r.contr, r.culprit, r.resp])) } }, icon('arrow', 14), 'CSV'),
+        null,
       ],
       body: !D.can('ship_wbd') ? emptyState('Списанные ШК на WBD доступны старшим специалистам и выше', { icon: 'lock', title: 'Данная информация недоступна' }) : wo.length ? table({ cols: woCols, rows: wo, max: '320px' }) : emptyState('Списаний на WBD по этому ПЛ нет', { icon: 'check' }),
     });
@@ -348,7 +348,7 @@ export function render(outlet, params, query, ctx) {
     countUp(b2, rows.length - ul);
     fill(out2, h('div.sh-res',
       h('div.sh-sub', h('h4', flag(me.cc), ' ', officeLabel(me)), h('span.sh-cnt', `${fmtD(a)} - ${fmtD(b)}`),
-        h('button.btn.btn-sm', { type: 'button', on: { click: () => downloadCsv(`office-${id}.csv`, cols.map((c) => c.label), rows.map((r) => [fmtDT(r.at), r.pl, r.carrier.id, r.carrier.name, r.carrier.truck, r.act, r.office.id, r.office.name])) } }, icon('arrow', 14), 'Экспорт CSV')),
+        null),
       h('div.tk-stats.sh-stats.two',
         h('div.tk-stat.t-arrive', { style: { '--i': 0 } }, h('span.ic', icon('door', 20)), h('div', h('small', 'Выгружено'), b1)),
         h('div.tk-stat.t-route', { style: { '--i': 1 } }, h('span.ic', icon('arrow', 20)), h('div', h('small', 'Отгружено'), b2))),
@@ -371,9 +371,74 @@ export function render(outlet, params, query, ctx) {
       out2),
   });
 
+  // ---------- раздел 3: поиск ПЛ по критериям (ТЗ: «как ICAD — Детализация путевых») ----------
+  const allOff = [...HUBS, ...Object.entries(PVZ).flatMap(([cc, l]) => l.map(([i, name]) => ({ id: i, name, cc })))];
+  const offSel = (lbl) => h('select.input', { 'aria-label': lbl }, h('option', { value: '' }, 'Любой'), allOff.map((o) => h('option', { value: String(o.id) }, `${o.id} · ${o.name}`)));
+  const cFrom = h('input.input', { value: fmtD(BASE - 2 * 864e5), placeholder: 'ДД.ММ.ГГГГ', 'aria-label': 'С' });
+  const cTo = h('input.input', { value: fmtD(BASE), placeholder: 'ДД.ММ.ГГГГ', 'aria-label': 'По' });
+  attachCalendar(cFrom, { time: false });
+  attachCalendar(cTo, { time: false });
+  const cLoad = offSel('Офис погрузки');
+  const cUnload = offSel('Офис разгрузки');
+  const cCar = h('input.input', { placeholder: 'Название или ID', list: 'sh-car-list', 'aria-label': 'Перевозчик' });
+  const carDl = h('datalist#sh-car-list', [...CARRIERS.kz, ...CARRIERS.by].map((n) => h('option', { value: n })));
+  const cTs = h('input.input', { placeholder: 'Например 583 AFI 14', 'aria-label': 'Номер ТС' });
+  const cKind = h('select.input', { 'aria-label': 'Тип' }, h('option', { value: '' }, 'Все'), Object.entries(KIND_L).map(([k, v]) => h('option', { value: k }, v)));
+  const out3 = h('div.sh-out');
+  function findPl() {
+    const a = parseD(cFrom.value);
+    const b = parseD(cTo.value);
+    if (isNaN(a) || isNaN(b) || b < a) return toast('Проверьте период: ДД.ММ.ГГГГ', 'alarm');
+    if (b - a > 31 * 864e5) return toast('Период не более 31 дня', 'alarm');
+    const r = D.rng(Math.floor(a / 864e5) * 17 + Math.floor(b / 864e5));
+    const list = [];
+    for (let i = 0; i < 140; i++) {
+      const pl = genPl(ri(r, 20000000, 31999999));
+      const kinds = [...new Set(pl.rows.map((x) => x.kind))];
+      const unloads = [...new Set(pl.rows.map((x) => x.unload.id))];
+      list.push({ pl: pl.pl, at: a + Math.floor(r() * (b - a + 864e5)), carrier: pl.carrier, load: pl.origin, unloads, unloadFirst: pl.rows[0].unload, boxes: pl.rows.length, kinds });
+    }
+    const q = cCar.value.trim().toLowerCase();
+    const ts = cTs.value.replace(/\s+/g, '').toLowerCase();
+    const rows = list
+      .filter((x) => !cLoad.value || String(x.load.id) === cLoad.value)
+      .filter((x) => !cUnload.value || x.unloads.includes(Number(cUnload.value)))
+      .filter((x) => !q || x.carrier.name.toLowerCase().includes(q) || String(x.carrier.id).includes(q))
+      .filter((x) => !ts || x.carrier.truck.replace(/\s+/g, '').toLowerCase().includes(ts))
+      .filter((x) => !cKind.value || x.kinds.includes(cKind.value))
+      .sort((x, y) => y.at - x.at);
+    const cols = [
+      { label: 'ПЛ', render: (x) => h('span.cell-cp', planeLink(x.pl), copyBtn(x.pl)) },
+      { label: 'Дата отгрузки', render: (x) => h('span.code', fmtDT(x.at)) },
+      { label: 'Офис погрузки', filter: true, render: (x) => h('span.sh-off', flag(x.load.cc), h('b', x.load.name)) },
+      { label: 'Офисов разгрузки', num: true, render: (x) => String(x.unloads.length) },
+      { label: 'Перевозчик', filter: true, render: (x) => h('span.sh-off', flag(x.carrier.cc), h('b', x.carrier.name)) },
+      { label: 'ID перевозчика', prio: 3, render: (x) => h('span.code', String(x.carrier.id)) },
+      { label: 'Номер ТС', render: (x) => h('span.sh-plate', x.carrier.truck) },
+      { label: 'Тары', num: true, render: (x) => String(x.boxes) },
+      { label: 'Тип', filter: true, prio: 2, render: (x) => x.kinds.map((k) => KIND_L[k]).join(', ') },
+    ];
+    fill(out3, rows.length ? h('div.sh-res', h('div.sh-sub', h('h4', 'Найдено путевых листов'), h('span.sh-cnt', String(rows.length)), null), table({ cols, rows, max: '460px', onRow: (x) => goPl(x.pl) })) : emptyState('По этим критериям ПЛ не найдено', { icon: 'truck' }));
+  }
+  const sec3 = card({
+    title: '3. Поиск ПЛ по критериям', icon: 'filter', cls: 'sh-card',
+    body: h('div',
+      h('div.sh-form.wrap',
+        h('label.sh-f.sm', h('span', 'С'), cFrom),
+        h('label.sh-f.sm', h('span', 'По'), cTo),
+        h('label.sh-f', h('span', 'Офис погрузки'), cLoad),
+        h('label.sh-f', h('span', 'Офис разгрузки'), cUnload),
+        h('label.sh-f', h('span', 'Перевозчик'), cCar, carDl),
+        h('label.sh-f.sm', h('span', 'Номер ТС'), cTs),
+        h('label.sh-f.sm', h('span', 'Тип передачи'), cKind),
+        h('button.btn.btn-primary', { type: 'button', on: { click: findPl } }, icon('search', 15), 'Найти ПЛ')),
+      out3),
+  });
+  fill(out3, emptyState('Задайте период и любые критерии: офис, перевозчик, номер ТС, тип', { icon: 'filter', title: 'Детализация путевых' }));
+
   fill(out1, emptyState('Введите номер передачи или ПЛ, чтобы увидеть перевозчика и тары', { icon: 'truck', title: 'Ожидаем номер' }));
   fill(out2, emptyState('Укажите ID офиса и период, чтобы увидеть выгрузки и погрузки', { icon: 'warehouse', title: 'Выберите офис' }));
-  root.append(hero, sec1, sec2);
+  root.append(hero, sec1, sec2, sec3);
 
   if (query?.office) { inOff.value = String(query.office); openOffice(); }
   if (query?.pl) goPl(query.pl);

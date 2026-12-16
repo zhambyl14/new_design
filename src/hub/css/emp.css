@@ -1,6 +1,18 @@
 /* «Сотрудник» / «МХ» көріністері. Барлығы .emp астында. Түстер тек дизайн жүйесінің токендерімен. */
 
 .emp { display: flex; flex-direction: column; gap: 16px; padding-top: 6px; }
+.emp-fin { margin-top: 14px; padding: 16px; }
+.emp-fin-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.emp-fin-head h3 { margin: 4px 0 3px; }
+.emp-fin-head p { margin: 0; }
+.emp-fin-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+.emp-fin-metric { border: 1px solid var(--line); border-radius: 12px; padding: 13px; background: color-mix(in srgb, var(--panel) 75%, transparent); }
+.emp-fin-metric span, .emp-fin-metric small { display: block; color: var(--muted); }
+.emp-fin-metric b { display: block; margin: 7px 0 3px; font-size: 21px; }
+.emp-fin-metric b.route { color: var(--route); }
+.emp-fin-metric b.alarm { color: var(--alarm); }
+.emp-fin-metric b.arrive { color: var(--arrive); }
+@media (max-width: 700px) { .emp-fin-head { display: grid; } .emp-fin-grid { grid-template-columns: 1fr; } }
 .emp [hidden] { display: none !important; }
 .emp-body { display: flex; flex-direction: column; gap: 16px; }
 
@@ -16,6 +28,10 @@
   background: var(--cyan-soft); border: 1px solid color-mix(in oklab, var(--cyan) 30%, transparent);
 }
 .emp-who { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.emp-info-kv { display: grid; grid-template-columns: auto minmax(170px, auto); gap: 5px 12px; margin: 0 0 0 auto; min-width: 330px; font-size: 12.5px; }
+.emp-info-kv dt { color: var(--ink-3); }
+.emp-info-kv dd { margin: 0; color: var(--ink-2); }
+.emp-info-kv dd small { color: var(--ink-3); }
 .emp-name { font-size: 28px; line-height: 1.15; letter-spacing: -.02em; overflow-wrap: anywhere; }
 .emp-name.is-mx { font-size: 24px; letter-spacing: -.01em; }
 .emp-nsk { display: inline-block; width: 260px; height: 28px; vertical-align: middle; }
@@ -30,10 +46,11 @@
 .emp-vsk { display: inline-block; width: 52px; height: 28px; }
 @media (max-width: 1180px) {
   .emp-hero { grid-template-columns: auto minmax(0, 1fr); }
+  .emp-info-kv { grid-column: 1 / -1; margin-left: 0; min-width: 0; }
   .emp-stats { grid-column: 1 / -1; grid-auto-flow: row; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--line); padding-top: 14px; }
   .emp-stats .stat { padding: 0 14px; }
 }
-@media (max-width: 700px) { .emp-stats { grid-template-columns: repeat(2, 1fr); gap: 12px 0; } }
+@media (max-width: 700px) { .emp-stats { grid-template-columns: repeat(2, 1fr); gap: 12px 0; } .emp-info-kv { grid-template-columns: 1fr; gap: 2px; } .emp-info-kv dd { margin-bottom: 5px; } }
 
 /* ---------- Басқару жолағы ---------- */
 .emp-bar {

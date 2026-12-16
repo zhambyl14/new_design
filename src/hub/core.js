@@ -495,7 +495,7 @@ export const router = {
 addEventListener('hashchange', () => applyRoute());
 addEventListener('popstate', () => applyRoute());
 // ---------- Сілтемелер: сущность беттері ЖАҢА браузер қойындысында ашылады ----------
-const ENTITY_ROUTES = new Set(['emp', 'box', 'shk', 'ws', 'mx', 'rid', 'ticket']);
+const ENTITY_ROUTES = new Set(['emp', 'box', 'shk', 'ws', 'mx', 'rid', 'ticket', 'art']);
 const NAV_SKIP = '.rail, .topbar, .cmd-box, .cmd-list, .cmd, nav, [data-nav], [data-same], .dr-strip, .rail-item';
 /** openTab('#/emp/1000001?at=…') — сол бетті (сол ?query) жаңа браузер қойындысында ашады; жаңа қойындыда ашыла алмаса — осы қойындыда. */
 export function openTab(hash) {
@@ -960,7 +960,8 @@ export const QUERY_KINDS = {
 /** (kind, value) → бағыт жолы */
 export function routeFor(kind, value) {
   const v = encodeURIComponent(String(value));
-  return { shk: `/shk/${v}`, tare: `/box/${v}`, emp: `/emp/${v}`, mx: `/mx/${v}`, rid: `/rid/${v}`, ws: `/ws/${v}` }[kind] || '/';
+  // По умолчанию поиск открывает сущности в ожидаемом типе: тара — CON, ШК — ШК.
+  return { shk: `/shk/${v}?type=SHK`, tare: `/box/${v}?type=CON`, emp: `/emp/${v}`, mx: `/mx/${v}`, rid: `/rid/${v}`, ws: `/ws/${v}` }[kind] || '/';
 }
 
 // ---------- v0.22.6: күнтізбе (user: «дата таңдайтын жерде — үстінен басқанда күнтізбе») ----------
@@ -1278,6 +1279,27 @@ function closeTfPop() {
  * Жолдар DOM-да қалады — тек жасырылады (tr.f-hide) / орны ауысады; жол басу өңдегіштері бұзылмайды.
  * Күйі сессияда сақталады (key бойынша). Қайтарады: {refresh, clear, state} немесе null (қолдау жоқ кесте).
  */
+const escX = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+function saveBlob(name, blob) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  setTimeout(() => (URL.revokeObjectURL(a.href), a.remove()), 1500);
+}
+/** Excel (.xls — HTML-кесте, Excel өзі ашады) */
+export function downloadExcel(name, head, rows) {
+  const tr = (r, tag = 'td') => '<tr>' + r.map((v) => `<${tag} style="mso-number-format:'\\@'">${escX(v)}</${tag}>`).join('') + '</tr>';
+  const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8"></head><body><table border="1">${tr(head, 'th')}${rows.map((r) => tr(r)).join('')}</table></body></html>`;
+  saveBlob(name, new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel' }));
+}
+/** CSV (; бөлгіш — орысша Excel үшін, UTF-8 BOM) */
+export function downloadCsvFile(name, head, rows) {
+  const q = (v) => (/[";\n]/.test(String(v ?? '')) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v ?? ''));
+  saveBlob(name, new Blob(['\ufeff' + [head, ...rows].map((r) => r.map(q).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+}
+
 export function enhanceTable(table, { key } = {}) {
   if (!table) return null;
   if (table.__tf) return table.__tf;
@@ -1299,7 +1321,25 @@ export function enhanceTable(table, { key } = {}) {
   let groups = []; // [{tr, subs}] — бастапқы реті
   let busy = false;
   let wasSorted = false;
-  const bar = h('div.tf-tools', h('span.tf-cnt'), h('button.btn.btn-sm.btn-ghost.tf-clear', { type: 'button' }, icon('x', 13), t('Очистить табличные фильтры')), h('span.tf-sp'));
+  const xBtn = h('button.btn.btn-sm.btn-ghost.tf-x', { type: 'button', title: 'Выгрузка в Excel' }, icon('table', 13), 'Excel');
+  const cBtn = h('button.btn.btn-sm.btn-ghost.tf-x', { type: 'button', title: 'Выгрузка CSV' }, icon('arrow', 13), 'CSV');
+  const bar = h('div.tf-tools', h('span.tf-cnt'), h('button.btn.btn-sm.btn-ghost.tf-clear', { type: 'button' }, icon('x', 13), t('Очистить табличные фильтры')), h('span.tf-sp'), xBtn, cBtn);
+  // «Выгрузка в Excel / CSV» (ТЗ: везде, где табличные данные) — видимые строки и столбцы как на экране
+  const exportData = () => {
+    const vis = ths.map((th, i) => i).filter((i) => !ths[i].classList.contains('col-h') || ths[i].dataset.exportAlways === '1');
+    const head = vis.map((i) => ths[i].dataset.label || tfHeadText(ths[i]));
+    const rows = [...tbody.rows].filter((tr) => tr.cells.length === nCols && !tr.classList.contains('f-hide') && !isSubRow(tr)).map((tr) => vis.map((i) => tfCellText(tr.cells[i])));
+    return { head, rows };
+  };
+  const fname = (ext) => (document.title.split(' · ')[0] || 'table').replace(/[\\/:*?"<>|]+/g, ' ').trim() + '.' + ext;
+  xBtn.addEventListener('click', () => {
+    const { head, rows } = exportData();
+    downloadExcel(fname('xls'), head, rows);
+  });
+  cBtn.addEventListener('click', () => {
+    const { head, rows } = exportData();
+    downloadCsvFile(fname('csv'), head, rows);
+  });
   const cnt = bar.querySelector('.tf-cnt');
   const wrapOf = () => table.closest('.tbl-wrap') || table.parentElement;
   // --- бағандар: қолмен жасырылған / авто жасырылған (тар болса), priority бойынша ---
@@ -1332,11 +1372,13 @@ export function enhanceTable(table, { key } = {}) {
     lastW = wrap.clientWidth;
     busy = true;
     autoOff.clear();
-    wrap.classList.remove('tbl-tight');
+    wrap.classList.remove('tbl-tight', 'tbl-scroll');
     applyCols();
+    // user 2026-12-15: бәрі қосылғанда сығылмасын — тым тар бағандар болса, көлденең айналдыру режимі
+    const squeezed = () => ths.some((th, i) => !th.classList.contains('col-h') && th.offsetWidth > 0 && th.offsetWidth < 64 && tfHeadText(th).length > 3);
     const over = () => wrap.scrollWidth > wrap.clientWidth + 1;
     if (over()) wrap.classList.add('tbl-tight'); // алдымен тығыз режим, жетпесе ғана бағандарды жасырамыз
-    if (over()) {
+    if (over() && !userOn.size) {
       const cands = candidates();
       let n = 0;
       while (over() && n < cands.length && (hasPrio || n < 99)) {
@@ -1345,8 +1387,9 @@ export function enhanceTable(table, { key } = {}) {
         if (!hasPrio && !over()) break;
       }
       if (over()) wrap.classList.add('tbl-tight');
-      if (over() && !hasPrio) for (const c of cands.slice(n)) (autoOff.add(c), applyCols());
+      if (over() && !hasPrio && !userOn.size) for (const c of cands.slice(n)) (autoOff.add(c), applyCols());
     }
+    if (over() || (userOn.size && squeezed())) (wrap.classList.remove('tbl-tight'), wrap.classList.add('tbl-scroll'));
     colsBtn?.classList.toggle('has-auto', autoOff.size > 0);
     if (colsBtn) colsBtn.title = autoOff.size ? `${t('Столбцы')}: ${autoOff.size} ${t('скрыто автоматически')}` : t('Столбцы');
     mo.takeRecords();
@@ -1422,8 +1465,7 @@ export function enhanceTable(table, { key } = {}) {
     const fl = state.filters.size > 0;
     bar.classList.toggle('has-f', fl);
     if (fl) cnt.textContent = `${t('Показано')} ${shown} ${t('из')} ${groups.length}`;
-    if ((fl || colsBtn) && wrap.parentNode && (bar.nextSibling !== wrap || bar.parentNode !== wrap.parentNode)) wrap.before(bar);
-    else if (!fl && !colsBtn) bar.remove();
+    if (wrap.parentNode && (bar.nextSibling !== wrap || bar.parentNode !== wrap.parentNode)) wrap.before(bar);
     applyCols();
     table.dispatchEvent(new CustomEvent('filtered', { detail: { shown, total: groups.length } }));
     if (persist) save();

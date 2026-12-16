@@ -1,5 +1,7 @@
 /* «История сотрудника» (ТЗ стр. 5-10) */
 .eh-head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 14px 16px; border-radius: var(--r-card); background: linear-gradient(135deg, var(--route-soft), var(--arrive-soft)); margin-bottom: 14px; animation: up var(--t3) var(--ease) both; }
+.eh-head.eh-details { justify-content: flex-end; }
+.eh-head.eh-details .eh-kv { margin-left: auto; }
 .eh-who { min-width: 200px; flex: 1; }
 .eh-who h3 { margin: 0 0 6px; font-size: 18px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .eh-id { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -39,13 +41,16 @@
 @keyframes ehgrow { from { transform: scaleY(0); } }
 .eh-foot { margin-top: 10px; text-align: right; color: var(--ink-2); }
 .eh-st { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 99px; background: var(--surface-2); white-space: nowrap; }
-.eh-st.rw { background: color-mix(in srgb, #f97316 18%, transparent); color: #c2410c; }
-.eh-st.an { background: var(--arrive-soft); color: var(--arrive); }
-tr.eh-r-rw td:first-child { box-shadow: inset 3px 0 0 #f97316; }
-tr.eh-r-an td:first-child { box-shadow: inset 3px 0 0 var(--arrive); }
+.eh-st.rw { background: var(--arrive-soft); color: var(--arrive); }
+.eh-st.an { background: color-mix(in srgb, var(--alarm) 16%, transparent); color: var(--alarm); }
+.eh-st-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
+.eh-st-dot.rw { background: var(--arrive); box-shadow: 0 0 0 3px color-mix(in srgb, var(--arrive) 16%, transparent); }
+.eh-st-dot.an { background: var(--alarm); box-shadow: 0 0 0 3px color-mix(in srgb, var(--alarm) 16%, transparent); }
+tr.eh-r-rw td:first-child { box-shadow: inset 3px 0 0 var(--arrive); }
+tr.eh-r-an td:first-child { box-shadow: inset 3px 0 0 var(--alarm); }
 
-tr.eh-r-rw td { background: color-mix(in srgb, #f97316 7%, transparent); }
-tr.eh-r-an td { background: color-mix(in srgb, var(--arrive) 7%, transparent); }
+tr.eh-r-rw td { background: color-mix(in srgb, var(--arrive) 7%, transparent); }
+tr.eh-r-an td { background: color-mix(in srgb, var(--alarm) 7%, transparent); }
 @media (max-width: 1100px) { .eh-kv { grid-template-columns: auto 1fr; } .eh-bar .input { width: 104px; } }
 
 /* неоспоримые удержания, контекст ±10 мин, экспорт */

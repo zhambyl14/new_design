@@ -29,7 +29,9 @@ export async function render(outlet, params, query, ctx) {
   const hero = h('section.card.spot.ws-hero');
   const grid = h('div.grid.ws-cards');
   const listHost = h('div');
-  root.append(hero, grid, listHost);
+  const destHost = h('div');
+  // user 2026-12-15: бірінші «Коробки и тары», сосын перевозчик, куда везли
+  root.append(hero, listHost, grid, destHost);
   outlet.append(root);
 
   const linkBtn = (url) => h('button.btn.btn-sm', { type: 'button', on: { click: () => openExternal(url) } }, icon('external', 14), t('Superset-те ашу'));
@@ -53,7 +55,7 @@ export async function render(outlet, params, query, ctx) {
       h(
         'div.ws-side',
         sum ? h('div.ws-stats', stat(t('Коробка / тара'), String(sum.boxes), { tone: 'route' }), stat(t('Жол'), String(count))) : null,
-        h('div.row-wrap', link ? linkBtn(link) : null, h('button.btn.btn-ghost.btn-icon.btn-sm', { type: 'button', title: t('Жаңарту'), on: { click: () => load(true) } }, icon('refresh', 16))),
+        h('div.row-wrap', h('button.btn.btn-ghost.btn-icon.btn-sm', { type: 'button', title: t('Жаңарту'), on: { click: () => load(true) } }, icon('refresh', 16))),
       ),
     );
   }
@@ -147,7 +149,8 @@ export async function render(outlet, params, query, ctx) {
     q.addEventListener('input', apply);
     paintDest();
     apply();
-    fill(listHost, dests.length > 1 ? h('section.card.spot.ws-dest-card', h('div.card-b', destBox)) : null, card({ title: t('Коробкалар мен таралар ({})', rows.length), icon: 'box', flush: true, actions: h('div.search', icon('search', 15), q), body: tbl }));
+    fill(destHost, dests.length > 1 ? h('section.card.spot.ws-dest-card', h('div.card-b', destBox)) : null);
+    fill(listHost, card({ title: t('Коробкалар мен таралар ({})', rows.length), icon: 'box', flush: true, actions: h('div.search', icon('search', 15), q), body: tbl }));
     if (hiTare) requestAnimationFrame(() => tbl.querySelector('tr.is-pick')?.scrollIntoView({ block: 'center' }));
   }
 
@@ -157,7 +160,7 @@ export async function render(outlet, params, query, ctx) {
     fill(listHost, h('div.card', h('div.card-b', skeleton(6))));
     const key = 'hub-ss:0156:' + ws;
     if (force) uncache(key);
-    const r = await cached(key, 300e3, () => send({ type: 'hub-ss', report: '0156', value: ws }, 90000));
+    const r = await cached(key, 300e3, () => send({ type: 'hub-ss', report: '0156', value: ws, shk: String(query?.get('shk') || '') }, 90000));
     if (!alive()) return;
     if (!r?.ok) {
       // v0.22.6 (user): ұзақ / қолжетімсіз деректер — визуализация үшін демо
@@ -186,7 +189,7 @@ export async function render(outlet, params, query, ctx) {
 function demoWs(ws) {
   let a = Number(ws) || 7;
   const r = () => ((a = (a * 1103515245 + 12345) % 2147483648) / 2147483648);
-  const to = ['Астана ПВЗ Магжан 1', 'Астана 2', 'Караганда СЦ', 'Астана ПВЗ Сарыарка 14', 'Кокшетау 1'];
+  const to = ['Астана ПВЗ Кабанбай 1', 'Астана 2', 'Караганда СЦ', 'Астана ПВЗ Сарыарка 14', 'Кокшетау 1'];
   const cols = ['tare_id', 'shipping_id', 'ttn_id', 'waysheet_id', 'supplier_id', 'supplier_name', 'supplier_inn', 'office_id_load', 'office_load', 'office_id_unload', 'office_unload', 'loaded_dt', 'unloaded_dt', 'shipment_type', 'returnway'];
   const now = Date.now();
   const iso = (ms) => new Date(ms).toISOString().slice(0, 19).replace('T', ' ');

@@ -72,7 +72,7 @@ html[data-layout="3"] .fest-garland.is-app { left: 264px; }
 .lgn-done .chk svg { width: 30px; height: 30px; stroke-width: 2.6; }
 
 /* ---------- главная ---------- */
-.ls { display: flex; flex-direction: column; gap: 22px; max-width: 1180px; margin: 0 auto; padding-top: 52px; }
+.ls { display: flex; flex-direction: column; gap: 22px; width: 100%; max-width: none; margin: 0; padding-top: 52px; }
 .ls-hero { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; position: relative; }
 .ls-logo { filter: drop-shadow(0 12px 22px rgb(47 107 255 / .3)); animation: lg-float 6s ease-in-out infinite; margin-bottom: 2px; }
 .ls-ey { font-size: 15px; color: var(--ink-2); }
@@ -97,7 +97,13 @@ html[data-layout="3"] .fest-garland.is-app { left: 264px; }
 .ls-detect span.f { color: var(--arrive); background: var(--arrive-soft); }
 .ls-go { display: grid; place-items: center; flex: none; width: 54px; height: 54px; border: 0; border-radius: 50%; color: #fff; background: linear-gradient(135deg, #2F6BFF, #10B981); transition: transform var(--t2) var(--spring); box-shadow: 0 8px 20px -8px #2F6BFF; }
 .ls-go:hover { transform: scale(1.07) rotate(-4deg); }
-.ls-chips { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 14px; }
+.ls-typebar { display: flex; align-items: center; justify-content: center; gap: 9px; width: fit-content; min-height: 36px; margin: 10px auto 0; padding: 4px 7px 4px 12px; border: 1px solid color-mix(in oklab, var(--route) 28%, var(--line)); border-radius: 14px; background: color-mix(in oklab, var(--surface) 92%, transparent); box-shadow: 0 8px 18px -16px var(--route); }
+.ls-typebar:empty { display: none; }
+.ls-type-label { color: var(--ink-2); font-size: 12px; font-weight: 700; white-space: nowrap; }
+.ls-typebar .seg { margin: 0; min-height: 30px; padding: 2px; background: color-mix(in oklab, var(--surface-2) 86%, transparent); }
+.ls-typebar .seg button { min-height: 26px; padding: 0 11px; font-size: 12px; }
+.ls-chips { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 10px; }
+.ls-type-current { display: inline-flex; align-items: center; min-height: 30px; padding: 0 14px; border-radius: 99px; color: var(--route); background: var(--route-soft); font-size: 12px; font-weight: 700; }
 .ls-lbl { align-self: center; color: var(--ink-3); font-size: 13px; margin-right: 2px; }
 .ls-chip { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 14px 0 11px; border-radius: 99px; border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); font-size: 13.5px; font-weight: 500; transition: all var(--t2) var(--ease); }
 .ls-chip:hover { transform: translateY(-2px); border-color: var(--line-2); color: var(--ink); }
@@ -105,6 +111,20 @@ html[data-layout="3"] .fest-garland.is-app { left: 264px; }
 .ls-chip.on { color: #fff; border-color: transparent; background: linear-gradient(100deg, #2F6BFF, #10B981); box-shadow: 0 8px 18px -8px #2F6BFF; }
 .ls-out:empty { display: none; }
 .ls-out { margin-top: 14px; }
+.ls-file-input { position: fixed; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.ls-file-trigger { cursor: pointer; }
+.ls-file-back { position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; padding: 18px; background: rgb(5 10 20 / 62%); backdrop-filter: blur(4px); }
+.ls-file-pane { width: min(760px, 96vw); max-height: min(82vh, 820px); display: flex; flex-direction: column; gap: 12px; padding: 20px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); box-shadow: var(--shadow-lg); }
+.ls-file-pane > header,.ls-file-pane > footer { display: flex; align-items: center; gap: 12px; }
+.ls-file-pane > header > div { display: flex; flex-direction: column; gap: 3px; }
+.ls-file-pane h3 { margin: 0; }
+.ls-file-pane > header button { margin-left: auto; }
+.ls-file-pane > footer { justify-content: space-between; border-top: 1px solid var(--line); padding-top: 12px; }
+.ls-file-list { overflow: auto; display: flex; flex-direction: column; }
+.ls-file-row { display: grid; grid-template-columns: 44px minmax(0,1fr) auto auto; gap: 10px; align-items: center; padding: 8px 4px; border-bottom: 1px solid var(--line); }
+.ls-file-row code { color: var(--route); }
+.ls-file-error { color: var(--alarm); margin: 0; }
+.ls-file-count { color: var(--ink-2); font-weight: 700; }
 .ls-err { display: flex; gap: 14px; align-items: flex-start; padding: 16px 18px; border-radius: 18px; background: var(--alarm-soft); border: 1px solid color-mix(in oklab, var(--alarm) 35%, transparent); animation: up var(--t3) var(--ease) both; }
 .ls-err .ic { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 14px; color: var(--alarm); background: color-mix(in oklab, var(--alarm) 14%, var(--surface)); }
 .ls-err .tx { display: flex; flex-direction: column; gap: 3px; }
@@ -198,9 +218,9 @@ html[data-layout="2"] .rail-item[aria-current="page"]::before { left: 10px; righ
 html[data-layout="2"] .rail-item[data-tip]:hover::after { content: attr(data-tip); position: absolute; z-index: 90; top: calc(100% + 12px); left: 50%; transform: translateX(-50%); white-space: nowrap; padding: 6px 10px; border-radius: 8px; background: var(--ink); color: var(--canvas); font-size: 12px; pointer-events: none; }
 html[data-layout="2"] .rail-tools .rail-item[data-tip]:hover::after { left: auto; right: 0; transform: none; }
 html[data-layout="2"] .topbar { top: 56px; background: transparent; backdrop-filter: none; }
-html[data-layout="2"] .main { max-width: 1180px; padding-top: 22px; }
+html[data-layout="2"] .main { width: 100%; max-width: none; padding-top: 22px; }
 html[data-layout="2"] .card, html[data-layout="2"] .ls-sec, html[data-layout="2"] .ls-stat { border-radius: 22px; box-shadow: 0 1px 2px var(--sh-a); border-color: color-mix(in oklab, var(--line) 55%, transparent); }
-html[data-layout="2"] .ls { max-width: 980px; gap: 30px; padding-top: 56px; }
+html[data-layout="2"] .ls { max-width: none; gap: 30px; padding-top: 56px; }
 html[data-layout="2"] .ls-hero { gap: 14px; }
 html[data-layout="2"] .ls-box { box-shadow: 0 2px 4px var(--sh-a), 0 18px 40px -24px var(--sh-b); }
 html[data-layout="2"] .ls-stats { grid-template-columns: repeat(4, 1fr); }
@@ -221,11 +241,11 @@ html[data-layout="3"] .rail-item { height: 38px; font-size: 13.5px; }
 html[data-layout="3"] .rail-item .rail-lbl { overflow: hidden; text-overflow: ellipsis; }
 html[data-layout="3"] .rail-item[aria-current="page"] { background: var(--route); color: #fff; }
 html[data-layout="3"] .rail-item[aria-current="page"]::before { display: none; }
-html[data-layout="3"] .main { max-width: 1680px; }
+html[data-layout="3"] .main { width: 100%; max-width: none; }
 html[data-layout="3"] .card-h { padding: 10px 14px 0; min-height: 38px; }
 html[data-layout="3"] .card-b { padding: 8px 14px 12px; }
 html[data-layout="3"] .grid { gap: 12px; }
-html[data-layout="3"] .ls { max-width: 1520px; gap: 16px; padding-top: 20px; }
+html[data-layout="3"] .ls { max-width: none; gap: 16px; padding-top: 20px; }
 html[data-layout="3"] .ls-hero { align-items: flex-start; text-align: left; flex-direction: row; flex-wrap: wrap; column-gap: 24px; gap: 8px 24px; }
 html[data-layout="3"] .ls-logo { display: none; }
 html[data-layout="3"] .ls-hi h1 { margin-left: 0; font-size: 30px; }
@@ -260,3 +280,26 @@ html[data-layout="3"] .rail { scrollbar-width: thin; }
 html[data-layout="3"] .rail-group { margin-top: 8px; }
 html[data-layout="3"] .rail-item { height: 34px; }
 html[data-layout="3"] .rail-tools { padding-top: 6px; }
+/* жаңа жылдық эффект: қосу / өшіру (оң жақ жоғарыда, байқалмайтын) */
+.fest-tog { position: fixed; top: 4px; right: 4px; z-index: 60; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ink-3); font-size: 12px; line-height: 20px; text-align: center; opacity: .35; cursor: pointer; transition: opacity var(--t1), transform var(--t2); }
+.fest-tog:hover { opacity: 1; transform: rotate(30deg); background: var(--hover); }
+.fest-tog.off { opacity: .2; filter: grayscale(1); text-decoration: line-through; }
+html[data-fest="off"] .festive { display: none !important; }
+/* рөл таңдау (кіру) */
+.lgn-roles { display: grid; gap: 6px; }
+.lgn-role { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); color: var(--ink); text-align: left; cursor: pointer; transition: border-color var(--t1), background var(--t1), transform var(--t2) var(--spring); }
+.lgn-role:hover { border-color: color-mix(in oklab, var(--c) 55%, var(--line)); transform: translateX(2px); }
+.lgn-role .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c); flex: none; box-shadow: 0 0 0 3px color-mix(in oklab, var(--c) 22%, transparent); }
+.lgn-role .rl-t { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.lgn-role .rl-t b { font-size: 14px; }
+.lgn-role .rl-t span { font-size: 11.5px; color: var(--ink-3); line-height: 1.35; }
+.lgn-role .rl-ck { opacity: 0; color: var(--c); flex: none; }
+.lgn-role.on { border-color: var(--c); background: color-mix(in oklab, var(--c) 12%, var(--surface)); }
+.lgn-role.on .rl-ck { opacity: 1; }
+/* мысал ШК (басты бет) */
+.ls-ex { display: grid; gap: 10px; }
+.ls-ex-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+.ls-ex-grid a { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 99px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); text-decoration: none; font: 500 12.5px var(--font); font-variant-numeric: tabular-nums; transition: border-color var(--t1), transform var(--t2) var(--spring); }
+.ls-ex-grid a:hover { border-color: var(--route); transform: translateY(-1px); }
+.ls-ex-grid a i { width: 7px; height: 7px; border-radius: 50%; background: var(--c, var(--route)); }
+.ls-ex-grid a small { color: var(--ink-3); font-size: 11px; }

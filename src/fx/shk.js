@@ -3,6 +3,7 @@
 //      33333333333 бір станция · 11111111111 қате (no-wms) · 55555555555 толық түр қатесі · 66666666666 түр өте баяу
 import { boxCounts } from '../lib/hubcore.js';
 import * as boxfx from './box.js';
+import * as G from './gen.js';
 
 const parse = (s) => {
   const m = s.match(/(\d{2})\.(\d{2})\.(\d{4}) (\d{2}):(\d{2}):(\d{2}):(\d{3})/);
@@ -119,7 +120,11 @@ function single(shk) {
     case '11111111111': return { ok: false, code: 'no-wms', error: 'WMS ашық емес' };
     case '55555555555': return { ok: true, kind: 'net', pick: {}, wo: { shk, header: header(shk, 'Лампа настольная светодиодная'), via: 'api', rows: TWO_ROWS }, ex: null };
     case '66666666666': return { ok: true, kind: '', pick: {}, wo: { shk, header: header(shk, 'Рюкзак городской 20 л'), via: 'api', rows: BOX_ROWS }, ex: null };
-    default: return { ok: true, kind: '', pick: {}, wo: { shk, header: header(shk, ''), via: 'api', rows: [] }, ex: null };
+    default: {
+      if (!G.isShk(shk)) return { ok: true, kind: '', pick: {}, wo: { shk, header: header(shk, ''), via: 'api', rows: [] }, ex: null };
+      const m = G.model(shk);
+      return { ok: true, kind: m.kind, pick: m.pick, wo: { shk, header: m.header, via: 'api', rows: m.rows.map((x) => ({ ...x })) }, ex: null };
+    }
   }
 }
 
@@ -215,18 +220,22 @@ function sharedPicks(emp, a, b) {
 async function v22(msg) {
   switch (msg?.type) {
     case 'hub-card': {
-      const c = CARD[String(msg.shk)];
+      const c = CARD[String(msg.shk)] || (G.isShk(msg.shk) ? { ...G.model(msg.shk).card, ali: G.model(msg.shk).scen === 'ali' } : null);
       if (!c) return { ok: false, code: 'empty', error: 'WMS-те товар туралы дерек жоқ' };
       return { ok: true, goodsId: String(msg.shk), sticker: '', pics: 3, ...c };
     }
     case 'hub-ss': {
       if (msg.report === '050') {
-        const rows = SS_050[String(msg.value)];
+        const gen = G.isShk(msg.value) && !SS_050[String(msg.value)];
+        const rows = gen ? null : SS_050[String(msg.value)];
+        if (gen) return { ok: true, cols: SS_COLS, labels: SS_COLS, rows: G.ss050(String(msg.value)), link: '' };
         if (String(msg.value) === '11111111111') return { ok: false, code: 'login', error: 'do-superset.wb.ru-ға кіру керек' };
         return { ok: true, cols: SS_COLS, labels: SS_COLS, rows: (rows || []).map((r) => [ssIso(r[0]), ...r.slice(1)]), link: 'https://do-superset.wb.ru/superset/dashboard/report_050/?native_filters_key=demo' };
       }
       if (msg.report === '0156') {
         if (String(msg.value) === '11111111') return { ok: false, code: 'login', error: 'do-superset.wb.ru-ға кіру керек' };
+        const gw = G.isShk(msg.shk) ? G.ws0156(String(msg.shk), String(msg.value)) : null;
+        if (gw) return { ok: true, cols: WS_COLS, labels: WS_COLS, rows: gw, link: '' };
         return { ok: true, cols: WS_COLS, labels: WS_COLS, rows: wsTable(String(msg.value)), link: 'https://do-superset.wb.ru/superset/dashboard/report_015_6/?native_filters_key=demo' };
       }
       return undefined;
