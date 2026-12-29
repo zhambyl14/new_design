@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="theme-color" content="#f2f5fa">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="iMag">
+<meta name="format-detection" content="telephone=no">
+<title>iMag</title>
+<link rel="manifest" href="app.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+/* Тек қосылу экраны: қалған көрінісі компьютерден келеді */
+:root{--b:#f2f5fa;--c:#fff;--t:#0d1a2d;--m:#5b6b82;--a:#1660f0;--o:#fff;--s:#e6eefe;--r:#d42436}
+@media (prefers-color-scheme:dark){:root{--b:#090f19;--c:#131c2b;--t:#eef4ff;--m:#97a8c0;--a:#72adff;--o:#07142a;--s:#14294a;--r:#ff7d88}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--b);color:var(--t);font:400 17px/1.45 system-ui,-apple-system,Roboto,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%}
+.hi{min-height:100dvh;max-width:460px;margin:0 auto;padding:calc(28px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column;justify-content:center;gap:22px}
+.hi img{width:76px;height:76px;border-radius:21px;display:block}
+.hi h1{margin:0;font-size:29px;line-height:1.16;letter-spacing:-.6px}
+.hi ol{margin:0;padding:0;list-style:none;display:grid;gap:14px;counter-reset:n}
+.hi li{counter-increment:n;display:grid;grid-template-columns:34px 1fr;gap:12px;align-items:start}
+.hi li::before{content:counter(n);width:34px;height:34px;border-radius:12px;background:var(--s);color:var(--a);font-weight:750;display:grid;place-items:center}
+.hi p{margin:0;color:var(--m)} .hi .bad{color:var(--r);font-weight:600}
+.hi button,.cam button{font:700 17px/1.2 inherit;font-family:inherit;border:0;border-radius:17px;min-height:56px;padding:0 20px;background:var(--a);color:var(--o);cursor:pointer}
+.hi button.q{background:none;color:var(--a);min-height:48px}
+.go{height:5px;border-radius:3px;background:var(--s);overflow:hidden}.go i{display:block;height:100%;width:38%;background:var(--a);border-radius:3px;animation:g 1.15s ease-in-out infinite}
+@keyframes g{from{transform:translateX(-100%)}to{transform:translateX(270%)}}
+.cam{position:fixed;inset:0;z-index:60;background:#000;color:#fff}
+.cam video{width:100%;height:100%;object-fit:cover}
+.cam .fr{position:absolute;left:50%;top:44%;width:min(74vw,320px);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:28px;box-shadow:0 0 0 100vmax rgba(0,0,0,.45);border:3px solid #fff}
+.cam p{position:absolute;left:0;right:0;top:calc(26px + env(safe-area-inset-top));margin:0;padding:0 24px;text-align:center;font-weight:650;font-size:18px}
+.cam .bt{position:absolute;left:18px;right:18px;bottom:calc(22px + env(safe-area-inset-bottom));display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:12px}
+.cam button{background:rgba(255,255,255,.2);color:#fff;backdrop-filter:blur(10px)} .cam button[aria-pressed=true]{background:#fff;color:#000}
+@media (prefers-reduced-motion:reduce){*{animation-duration:3s!important}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+// iMag на телефоне. Здесь только подключение: экраны и данные приходят с компьютера по зашифрованному каналу, ключ есть только у него и у
+// этого телефона. Страница собирается командой tools/build-phone.py, вручную не правится.
+(() => {
+  'use strict';
+  const C = {"url": "https://stwqasbpoegwzpgcplqk.supabase.co", "key": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN0d3Fhc2Jwb2Vnd3pwZ2NwbHFrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTMyMDE5MzgsImV4cCI6MjEwODc3NzkzOH0.O-cjMlX6uooFAtDBovYNw4-wZVcaz4HPj-vKuu92izM"};
+  async function ffUnpack(s) {
+  const b = Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+  return JSON.parse(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+}
+function rtLink({ url, key, topic, sec, on, state }) {
+  const T = 'realtime:' + topic, S = crypto.subtle;
+  const aes = S.importKey('raw', Uint8Array.from(sec.match(/../g), (x) => parseInt(x, 16)), 'AES-GCM', false, ['encrypt', 'decrypt']);
+  const un = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+  const seal = async (v) => {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const c = new Uint8Array(await S.encrypt({ name: 'AES-GCM', iv }, await aes, new TextEncoder().encode(JSON.stringify(v))));
+    let s = '';
+    for (let i = 0; i < c.length; i += 32768) s += String.fromCharCode(...c.subarray(i, i + 32768));
+    return { i: btoa(String.fromCharCode(...iv)), c: btoa(s) };
+  };
+  const open1 = async (p) => JSON.parse(new TextDecoder().decode(await S.decrypt({ name: 'AES-GCM', iv: un(p.i) }, await aes, un(p.c))));
+  let ws, beat, n = 0, joined = false, dead = false, pause = 500;
+  let out = Promise.resolve(), inn = out; // шифрлау асинхронды: хабарлардың реті сақталсын
+  const queue = [];
+  const tx = (t, event, payload) => ws.send(JSON.stringify({ topic: t, event, payload, ref: String(++n), join_ref: '1' }));
+  const open = () => {
+    if (dead) return;
+    ws = new WebSocket(url.replace(/^http/, 'ws') + '/realtime/v1/websocket?vsn=1.0.0&apikey=' + encodeURIComponent(key));
+    ws.onopen = () => {
+      tx(T, 'phx_join', { config: { broadcast: { ack: false, self: false }, presence: { key: '' }, private: false } });
+      beat = setInterval(() => ws.readyState === 1 && tx('phoenix', 'heartbeat', {}), 25000);
+    };
+    ws.onmessage = (e) => {
+      const m = JSON.parse(e.data);
+      if (m.topic !== T) return;
+      if (m.event === 'broadcast') {
+        if (m.payload.event !== 'm') return;
+        inn = inn.then(() => open1(m.payload.payload)).then((v) => v, () => null).then((v) => v && on(v[0], v[1] || {})).catch((x) => console.error('iMag:', x));
+        return;
+      }
+      if (m.event === 'phx_close' || m.event === 'phx_error' || (!joined && m.event === 'phx_reply' && m.payload.status !== 'ok')) return ws.close();
+      if (m.event !== 'phx_reply' || joined) return;
+      joined = true;
+      pause = 500;
+      if (state) state(true);
+      while (queue.length) tx(T, 'broadcast', queue.shift());
+    };
+    ws.onclose = () => {
+      clearInterval(beat);
+      joined = false;
+      if (dead) return;
+      if (state) state(false);
+      setTimeout(open, (pause = Math.min(15000, pause * 2)));
+    };
+  };
+  open();
+  return {
+    send(event, payload) {
+      out = out.then(() => seal([event, payload])).then((c) => {
+        const p = { type: 'broadcast', event: 'm', payload: c };
+        if (joined) tx(T, 'broadcast', p);
+        else if (queue.length < 60) queue.push(p);
+      }).catch((x) => console.error('iMag:', x));
+    },
+    close() {
+      dead = true;
+      try {
+        ws.close();
+      } catch (e) {}
+    },
+  };
+}
+async function phoneKeys(key) {
+  const h = async (s) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s + key)))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  return { topic: 'imagph-' + (await h('room:')).slice(0, 40), sec: await h('seal:') };
+}
+  const store = {
+    get(k) {
+      try {
+        return JSON.parse(localStorage.getItem('imag.' + k));
+      } catch (e) {
+        return null;
+      }
+    },
+    set(k, v) {
+      try {
+        v == null ? localStorage.removeItem('imag.' + k) : localStorage.setItem('imag.' + k, JSON.stringify(v));
+      } catch (e) {
+        /* жад толық не жабық терезе */
+      }
+    },
+  };
+  const isKey = (k) => /^[\w-]{43}$/.test(k || '');
+  const rnd = () => [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const root = document.getElementById('app');
+  const iOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const alone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+
+  // ---------- Қосылу экраны ----------
+  let css = null, ran = false;
+  function hi(html, on = {}) {
+    if (ran) return location.reload(); // экрандар ашық тұрса — бәрі басынан
+    root.innerHTML = `<div class="hi"><img src="icon-192.png" alt="">${html}</div>`;
+    for (const [id, f] of Object.entries(on)) root.querySelector('#' + id)?.addEventListener('click', f);
+  }
+  const scanBtn = () => (canScan ? '<button id="scan">Сканировать QR</button>' : '');
+  function welcome(bad = '') {
+    hi(`<h1>Подключи телефон к iMag</h1>${bad ? `<p class="bad" role="alert">${bad}</p>` : ''}<ol><li><span>На компьютере открой iMag и нажми «📱 Телефон»</span></li><li><span>${canScan ? 'Нажми кнопку ниже и наведи камеру на QR' : 'Наведи на QR обычную камеру телефона и открой ссылку'}</span></li></ol>${scanBtn()}`, {
+      scan: async () => {
+        const v = await scan('Наведи на QR в iMag');
+        const k = String(v || '').split('#')[1];
+        if (isKey(k)) pairWith(k);
+        else if (v) welcome('Это не QR iMag. Нужен код из окна «📱 Телефон» на компьютере');
+      },
+    });
+  }
+  const busy = (h, p) => hi(`<h1>${h}</h1><div class="go"><i></i></div><p>${p}</p>`);
+
+  // ---------- Байланыс ----------
+  let link = null, key = '', up = null, off = 0;
+  const waits = new Map(), subs = {};
+  const emit = (ev, v) => (subs[ev] || []).forEach((f) => f(v));
+  const net = (v) => v !== up && ((up = v), emit('net', v));
+  async function join(k, on) {
+    link?.close();
+    const c = await phoneKeys(k);
+    link = rtLink({ url: C.url, key: C.key, topic: c.topic, sec: c.sec, on });
+  }
+  const connect = () => join(key, take);
+  function take(ev, p) {
+    if (ev === 'bye') return forget('Компьютер отключил этот телефон');
+    if (ev === 'no') return denied();
+    if (ev === 'me') return void (ran ? fresh() : 0);
+    const w = waits.get(p.n);
+    if (!w) return;
+    net(true);
+    w.ack = true;
+    if (ev !== 'part') return;
+    if (p.err) return w.end(null, Object.assign(new Error(p.err), { code: 'err' }));
+    if (w.got[p.i] == null) (w.got[p.i] = p.d), w.n++;
+    if (w.n === p.of) ffUnpack(w.got.join('')).then((v) => w.end(v), () => w.end(null, new Error('Ответ повреждён, попробуй ещё раз')));
+  }
+  const pre = rnd();
+  let seq = 0;
+  /** Компьютерге сұрақ. 7 секундта «алдым» деген белгі келмесе — компьютер қолжетімсіз. */
+  function ask(what, arg = {}, ms = 30000) {
+    return new Promise((ok, bad) => {
+      const n = pre + '-' + ++seq;
+      const send = () => link?.send('ask', { n, what, arg });
+      const lost = () => Object.assign(new Error('Компьютер не отвечает'), { code: 'off' });
+      const w = {
+        got: [], n: 0, ack: false,
+        end(v, e) {
+          tm.forEach(clearTimeout);
+          waits.delete(n);
+          e ? bad(e) : ok(v);
+        },
+      };
+      const tm = [
+        setTimeout(() => w.ack || send(), 2500),
+        setTimeout(() => w.ack || (net(false), w.end(null, lost())), 7000),
+        setTimeout(send, 12000), // жауабы жолда жоғалса: компьютер дайынын қайта жібереді
+        setTimeout(() => w.end(null, lost()), ms),
+      ];
+      waits.set(n, w);
+      send();
+    });
+  }
+
+  // ---------- Жұптау ----------
+  async function pairWith(k) {
+    history.replaceState(null, '', location.pathname);
+    busy('Подключаюсь…', 'Держи iMag открытым на компьютере');
+    const id = rnd();
+    let got = false;
+    const name = iOS ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Android' : 'Телефон';
+    await join(k, (ev, p) => {
+      if (ev !== 'key' || p.id !== id || !isKey(p.k) || got) return;
+      got = true;
+      for (const x of ['app', 'me', 'recent', 'tab']) store.set(x, null);
+      store.set('key', (key = p.k));
+      navigator.vibrate?.(30);
+      start();
+    });
+    for (let i = 0; i < 10 && !got; i++) {
+      link.send('hi', { id, name });
+      await new Promise((r) => setTimeout(r, 1800));
+    }
+    if (!got) link.close(), welcome('Код устарел. На компьютере нажми «Новый код» и отсканируй ещё раз');
+  }
+  function forget(why = '') {
+    link?.close();
+    for (const x of ['key', 'app', 'me', 'recent', 'tab']) store.set(x, null);
+    key = '';
+    if (ran) return sessionStorage.setItem('imag.why', why), location.reload();
+    welcome(why);
+  }
+  function denied() {
+    if (ran) return sessionStorage.setItem('imag.no', '1'), location.reload();
+    hi('<h1>Нет доступа</h1><p>Доступ к iMag на телефоне выдаёт главный администратор. Когда он появится, нажми «Повторить»</p><button id="r">Повторить</button><button class="q" id="f">Подключить другой компьютер</button>', { r: start, f: () => forget() });
+  }
+
+  // ---------- Іске қосу ----------
+  const keep = (m) => {
+    if (m?.now) off = m.now - Date.now();
+    store.set('me', m);
+    return m;
+  };
+  const same = (a, b) => a && b && ['name', 'lang', 'v'].every((k) => a[k] === b[k]) && String(a.agents) === String(b.agents);
+  async function fresh() {
+    const old = store.get('me');
+    let m;
+    try {
+      m = await ask('me');
+    } catch (e) {
+      return e.code === 'err' ? denied() : null;
+    }
+    keep(m);
+    if (m.hash !== store.get('app')?.hash) {
+      const a = await ask('app', {}, 60000).catch(() => null);
+      if (!a) return;
+      store.set('app', a);
+      // Компьютерде iMag жаңарды: телефондағы экрандар да жаңасымен қайта ашылады
+      if (ran && Number(sessionStorage.getItem('imag.re') || 0) < 3) return sessionStorage.setItem('imag.re', Number(sessionStorage.getItem('imag.re') || 0) + 1), location.reload();
+    } else sessionStorage.removeItem('imag.re');
+    if (ran && !same(old, m)) emit('me', m);
+    return m;
+  }
+  function run(app, me) {
+    if (ran) return;
+    ran = true;
+    css = document.createElement('style');
+    css.textContent = app.css;
+    document.head.append(css);
+    root.innerHTML = '';
+    (0, eval)('(' + app.js + ')')({ ask, store, me, canScan, scan, now: () => Date.now() + off, on: (ev, f) => (subs[ev] ||= []).push(f), install: alone ? null : install, forget: () => (link?.send('bye', {}), setTimeout(forget, 300)) });
+  }
+  async function start() {
+    key = store.get('key');
+    if (sessionStorage.getItem('imag.no')) return sessionStorage.removeItem('imag.no'), await connect(), denied();
+    const app = store.get('app'), me = store.get('me');
+    if (app && me) run(app, me);
+    else busy('Загружаю iMag…', 'Экраны приходят с твоего компьютера');
+    await connect();
+    const m = await fresh();
+    if (ran) return;
+    if (m && store.get('app')) return run(store.get('app'), m);
+    if (!root.querySelector('#r')) hi('<h1>Компьютер не отвечает</h1><p>Проверь, что он включён, не спит и на нём открыт Chrome с iMag</p><button id="r">Повторить</button><button class="q" id="f">Подключить другой компьютер</button>', { r: start, f: () => forget() });
+  }
+  // Телефон бұғатталып, байланыс үзіліп қалса — экран ашылған сәтте бірден қалпына келеді
+  let hid = 0;
+  document.addEventListener('visibilitychange', async () => {
+    if (document.hidden) return void (hid = Date.now());
+    if (key && Date.now() - hid > 5000) await connect();
+    if (key) ran ? fresh() : 0;
+  });
+  setInterval(() => ran && !document.hidden && fresh(), 30000);
+  addEventListener('online', () => key && connect());
+
+  // ---------- Сканер ----------
+  const canScan = 'BarcodeDetector' in window && !!navigator.mediaDevices?.getUserMedia;
+  let stop = null;
+  addEventListener('popstate', (e) => stop && (e.stopImmediatePropagation(), stop()));
+  function scan(title) {
+    return new Promise((ok) => {
+      const el = document.createElement('div');
+      el.className = 'cam';
+      el.innerHTML = '<video playsinline muted></video><div class="fr"></div><p></p><div class="bt"><button data-t hidden aria-pressed="false">Фонарик</button><button data-x>Закрыть</button></div>';
+      el.querySelector('p').textContent = title;
+      document.body.append(el);
+      history.pushState({ scan: 1 }, '');
+      const v = el.querySelector('video');
+      let st = null, over = false;
+      const end = (val) => {
+        if (over) return;
+        over = true;
+        stop = null;
+        st?.getTracks().forEach((t) => t.stop());
+        el.remove();
+        ok(val);
+      };
+      stop = () => end('');
+      const leave = (val) => {
+        // «Артқа» тарихындағы қосымша қадамды алып тастаймыз да, нәтижені содан кейін береміз
+        stop = () => end(val);
+        history.back();
+      };
+      el.querySelector('[data-x]').onclick = () => leave('');
+      (async () => {
+        const all = await BarcodeDetector.getSupportedFormats();
+        const det = new BarcodeDetector({ formats: ['qr_code', 'data_matrix', 'code_128', 'code_39', 'ean_13', 'itf'].filter((f) => all.includes(f)) });
+        st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+        if (over) return st.getTracks().forEach((t) => t.stop());
+        v.srcObject = st;
+        await v.play();
+        const tr = st.getVideoTracks()[0], b = el.querySelector('[data-t]');
+        if (tr.getCapabilities?.().torch) {
+          b.hidden = false;
+          b.onclick = () => {
+            const on = b.getAttribute('aria-pressed') !== 'true';
+            tr.applyConstraints({ advanced: [{ torch: on }] }).then(() => b.setAttribute('aria-pressed', on), () => {});
+          };
+        }
+        while (!over) {
+          const [c] = await det.detect(v).catch(() => []);
+          if (c?.rawValue && !over) return navigator.vibrate?.(35), leave(c.rawValue);
+          await new Promise((r) => setTimeout(r, 90));
+        }
+      })().catch((e) => {
+        if (over) return;
+        el.querySelector('p').textContent = e?.name === 'NotAllowedError' ? 'Разреши камеру для этой страницы в настройках браузера' : 'Камера не открылась';
+      });
+    });
+  }
+
+  // ---------- «Экранға қосу» ----------
+  let ask1 = null;
+  addEventListener('beforeinstallprompt', (e) => (e.preventDefault(), (ask1 = e)));
+  function install() {
+    if (ask1) return ask1.prompt(), (ask1 = null);
+    const el = document.createElement('div');
+    if (iOS) {
+      // iPhone экрандағы белгішеге бөлек қойма береді: кілт сілтемемен бірге сақталады
+      document.querySelector('link[rel="manifest"]')?.remove();
+      history.replaceState(history.state, '', '#k=' + key);
+    }
+    el.className = 'cam';
+    el.style.cssText = 'background:rgba(5,12,24,.92);display:grid;place-content:center;padding:28px;gap:20px;text-align:center';
+    el.innerHTML = `<b style="font-size:23px;line-height:1.25">Иконка iMag на экране</b><span style="font-size:18px">${iOS ? 'Внизу Safari нажми «Поделиться», затем «На экран „Домой“»' : 'Открой меню браузера ⋮ и выбери «Добавить на главный экран»'}</span><button>Понятно</button>`;
+    el.querySelector('button').onclick = () => el.remove();
+    document.body.append(el);
+  }
+
+  const h = location.hash.slice(1), why = sessionStorage.getItem('imag.why');
+  sessionStorage.removeItem('imag.why');
+  if (h.startsWith('k=') && isKey(h.slice(2)) && !store.get('key')) store.set('key', h.slice(2));
+  if (!crypto.subtle || !window.DecompressionStream) hi('<h1>Обнови браузер</h1><p>Для iMag нужен Chrome на Android или Safari на iPhone (iOS 16.4 и новее)</p>');
+  else if (isKey(h)) pairWith(h);
+  else if (isKey(store.get('key'))) start();
+  else welcome(why || '');
+})();
+</script>
+</body>
+</html>
