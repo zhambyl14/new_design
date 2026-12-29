@@ -28,13 +28,17 @@ body{margin:0;background:var(--b);color:var(--t);font:400 17px/1.45 system-ui,-a
 .hi li{counter-increment:n;display:grid;grid-template-columns:34px 1fr;gap:12px;align-items:start}
 .hi li::before{content:counter(n);width:34px;height:34px;border-radius:12px;background:var(--s);color:var(--a);font-weight:750;display:grid;place-items:center}
 .hi p{margin:0;color:var(--m)} .hi .bad{color:var(--r);font-weight:600}
-.hi button,.cam button{font:700 17px/1.2 inherit;font-family:inherit;border:0;border-radius:17px;min-height:56px;padding:0 20px;background:var(--a);color:var(--o);cursor:pointer}
+.hi button,.cam button{font-family:inherit;font-size:17px;font-weight:700;line-height:1.2;border:0;border-radius:17px;min-height:56px;padding:0 20px;background:var(--a);color:var(--o);cursor:pointer}
 .hi button.q{background:none;color:var(--a);min-height:48px}
 .go{height:5px;border-radius:3px;background:var(--s);overflow:hidden}.go i{display:block;height:100%;width:38%;background:var(--a);border-radius:3px;animation:g 1.15s ease-in-out infinite}
 @keyframes g{from{transform:translateX(-100%)}to{transform:translateX(270%)}}
+.hi .tip{padding:14px 16px;border-radius:17px;background:var(--s);color:var(--t);font-size:15.5px}
 .cam{position:fixed;inset:0;z-index:60;background:#000;color:#fff}
-.cam video{width:100%;height:100%;object-fit:cover}
+.cam video,.eye video{width:100%;height:100%;object-fit:cover;display:block}
 .cam .fr{position:absolute;left:50%;top:44%;width:min(74vw,320px);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:28px;box-shadow:0 0 0 100vmax rgba(0,0,0,.45);border:3px solid #fff}
+.eye{position:relative;width:min(100%,46dvh);aspect-ratio:1;margin:0 auto;border-radius:28px;overflow:hidden;background:#0a1220;display:grid;place-items:center}
+.eye video{position:absolute;inset:0} .eye:not(.on) video{visibility:hidden} .eye .fr{position:absolute;inset:11%;border-radius:22px;border:3px solid #fff;opacity:.9} .eye:not(.on) .fr{display:none}
+.eye button{position:relative;z-index:1} .eye.on [data-on]{display:none} .eye .bt{position:absolute;right:12px;bottom:12px;z-index:1;display:flex;gap:8px} .eye .bt button{min-height:46px;padding:0 15px;font-size:15px;background:rgba(0,0,0,.5);color:#fff} .eye .bt [aria-pressed=true]{background:#fff;color:#000}
 .cam p{position:absolute;left:0;right:0;top:calc(26px + env(safe-area-inset-top));margin:0;padding:0 24px;text-align:center;font-weight:650;font-size:18px}
 .cam .bt{position:absolute;left:18px;right:18px;bottom:calc(22px + env(safe-area-inset-bottom));display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:12px}
 .cam button{background:rgba(255,255,255,.2);color:#fff;backdrop-filter:blur(10px)} .cam button[aria-pressed=true]{background:#fff;color:#000}
@@ -136,6 +140,10 @@ async function phoneKeys(key) {
       }
     },
   };
+  /** Осы компьютерден келгеннің бәрі өшеді. Жұптағанда әлі жіберілмеген жазбалар қалады */
+  function wipe(keepInv) {
+    for (const k of Object.keys(localStorage)) if (/^imag\./.test(k) && !/^imag\.(theme|awake|asmHide|asmRow|used)$/.test(k) && !(keepInv && /^imag\.mono(q|inv)$/.test(k))) localStorage.removeItem(k);
+  }
   const isKey = (k) => /^[\w-]{43}$/.test(k || '');
   const rnd = () => [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join('');
   const root = document.getElementById('app');
@@ -143,22 +151,44 @@ async function phoneKeys(key) {
   const alone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
   // ---------- Қосылу экраны ----------
-  let css = null, ran = false;
+  let css = null, ran = false, eyeOff = null;
   function hi(html, on = {}) {
     if (ran) return location.reload(); // экрандар ашық тұрса — бәрі басынан
     root.innerHTML = `<div class="hi"><img src="icon-192.png" alt="">${html}</div>`;
     for (const [id, f] of Object.entries(on)) root.querySelector('#' + id)?.addEventListener('click', f);
   }
-  const scanBtn = () => (canScan ? '<button id="scan">Сканировать QR</button>' : '');
+  /**
+   * Кіретін экран: сканер осы жерде тұрады. Экрандағы белгішеден ашылса, камера өзі қосылады; браузерде — батырмамен.
+   * iPhone белгішеге Safari-ден бөлек жад береді, сондықтан QR дәл осы беттің ішінде сканерленуі керек.
+   */
   function welcome(bad = '') {
-    hi(`<h1>Подключи телефон к iMag</h1>${bad ? `<p class="bad" role="alert">${bad}</p>` : ''}<ol><li><span>На компьютере открой iMag и нажми «📱 Телефон»</span></li><li><span>${canScan ? 'Нажми кнопку ниже и наведи камеру на QR' : 'Наведи на QR обычную камеру телефона и открой ссылку'}</span></li></ol>${scanBtn()}`, {
-      scan: async () => {
-        const v = await scan('Наведи на QR в iMag');
-        const k = String(v || '').split('#')[1];
-        if (isKey(k)) pairWith(k);
-        else if (v) welcome('Это не QR iMag. Нужен код из окна «📱 Телефон» на компьютере');
-      },
-    });
+    eyeOff?.();
+    hi(`<h1>${canScan ? 'Наведи камеру на QR' : 'Подключи телефон к iMag'}</h1><p>На компьютере открой iMag и нажми «📱 Телефон»: QR появится там</p>
+      ${bad ? `<p class="bad" role="alert">${bad}</p>` : ''}
+      ${canScan ? '<div class="eye"><video playsinline muted></video><div class="fr"></div><button data-on>Включить камеру</button><div class="bt"><button data-z hidden aria-pressed="false">2×</button><button data-t hidden aria-pressed="false">Фонарик</button></div></div>' : '<p>Потом наведи на QR обычную камеру телефона и открой ссылку</p>'}
+      ${iOS && !alone ? '<p class="tip">Чтобы iMag открывался иконкой: внизу Safari «Поделиться», затем «На экран „Домой“». Дальше открой иконку и отсканируй QR уже в ней</p>' : ''}`);
+    const el = root.querySelector('.eye');
+    if (!el) return;
+    const on = () => {
+      el.querySelector('[data-on]').textContent = 'Камера включается…';
+      eyeOff = camera(el, (v) => {
+        const k = v.split('#')[1], used = k && k === store.get('used'); // экранда ескі код тұрса, соны қайта-қайта сұрай бермейміз
+        if (isKey(k) && !used) return eyeOff(), pairWith(k), true;
+        root.querySelector('p').textContent = used ? 'Этот код уже использован. Нажми на компьютере «Новый код»' : 'Это другой QR. Нужен код из окна «📱 Телефон» в iMag на компьютере';
+      }, (e) => {
+        el.classList.remove('on');
+        el.querySelector('[data-on]').textContent = 'Включить камеру';
+        root.querySelector('p').textContent = camWhy(e);
+      });
+    };
+    el.querySelector('[data-on]').onclick = () => (eyeOff?.(), on());
+    if (alone) on();
+    else navigator.permissions?.query({ name: 'camera' }).then((p) => p.state === 'granted' && el.isConnected && !el.classList.contains('on') && on(), () => {});
+  }
+  /** iPhone: QR-ды телефонның өз камерасымен ашса, Safari шығады. Кодты бірден жұмсамаймыз: ол белгішенің ішінде керек болуы мүмкін */
+  function inSafari(k) {
+    history.replaceState(null, '', location.pathname);
+    hi(`<h1>Открой iMag с иконки</h1><ol><li><span>Иконки ещё нет? Внизу Safari нажми «Поделиться», затем «На экран „Домой“»</span></li><li><span>Открой иконку iMag и наведи камеру на этот же QR</span></li></ol><p>Код живёт 2 минуты. Если погас, нажми на компьютере «Новый код»</p><button class="q" id="here">Открыть здесь, в Safari</button>`, { here: () => pairWith(k) });
   }
   const busy = (h, p) => hi(`<h1>${h}</h1><div class="go"><i></i></div><p>${p}</p>`);
 
@@ -223,7 +253,8 @@ async function phoneKeys(key) {
     await join(k, (ev, p) => {
       if (ev !== 'key' || p.id !== id || !isKey(p.k) || got) return;
       got = true;
-      for (const x of ['app', 'me', 'recent', 'tab']) store.set(x, null);
+      wipe(true);
+      store.set('used', k);
       store.set('key', (key = p.k));
       navigator.vibrate?.(30);
       start();
@@ -232,11 +263,11 @@ async function phoneKeys(key) {
       link.send('hi', { id, name });
       await new Promise((r) => setTimeout(r, 1800));
     }
-    if (!got) link.close(), welcome('Код устарел. На компьютере нажми «Новый код» и отсканируй ещё раз');
+    if (!got) link.close(), store.set('used', k), welcome('Код устарел. На компьютере нажми «Новый код» и отсканируй ещё раз');
   }
   function forget(why = '') {
     link?.close();
-    for (const x of ['key', 'app', 'me', 'recent', 'tab']) store.set(x, null);
+    wipe();
     key = '';
     if (ran) return sessionStorage.setItem('imag.why', why), location.reload();
     welcome(why);
@@ -263,6 +294,7 @@ async function phoneKeys(key) {
     }
     keep(m);
     if (m.hash !== store.get('app')?.hash) {
+      if (ran && (subs.busy || []).some((f) => f())) return m; // адам дәл қазір сан жазып отыр: жаңа экрандарды кейін аламыз
       const a = await ask('app', {}, 60000).catch(() => null);
       if (!a) return;
       store.set('app', a);
@@ -304,24 +336,480 @@ async function phoneKeys(key) {
   addEventListener('online', () => key && connect());
 
   // ---------- Сканер ----------
-  const canScan = 'BarcodeDetector' in window && !!navigator.mediaDevices?.getUserMedia;
+  function qrReader() {
+  const PER = [[7, 10, 15, 20, 26, 18, 20, 24, 30, 18], [10, 16, 26, 18, 24, 16, 18, 22, 22, 26], [13, 22, 18, 26, 18, 24, 18, 22, 20, 24], [17, 28, 22, 16, 22, 28, 26, 26, 24, 28]]; // L M Q H: блоктағы түзету байты
+  const NUM = [[1, 1, 1, 1, 1, 2, 2, 2, 2, 4], [1, 1, 1, 2, 2, 4, 4, 4, 5, 5], [1, 1, 2, 2, 4, 4, 6, 6, 8, 8], [1, 1, 2, 4, 4, 4, 5, 6, 8, 8]]; // блок саны
+  const TOTAL = [26, 44, 70, 100, 134, 172, 196, 242, 292, 346];
+  const ALIGN = [[], [18], [22], [26], [30], [34], [22, 38], [24, 42], [26, 46], [28, 50]];
+  const LEVEL = [1, 0, 3, 2]; // форматтағы екі бит (01 L, 00 M, 11 Q, 10 H) → PER / NUM жолы
+  const EXP = new Uint8Array(512), LOG = new Uint8Array(256);
+  for (let i = 0, x = 1; i < 255; i++) {
+    EXP[i] = EXP[i + 255] = x;
+    LOG[x] = i;
+    x = x & 128 ? (x << 1) ^ 0x11d : x << 1;
+  }
+  const mul = (a, b) => (a && b ? EXP[LOG[a] + LOG[b]] : 0);
+  const inv = (a) => EXP[255 - LOG[a]];
+  const MASK = [
+    (r, c) => (r + c) % 2 === 0,
+    (r) => r % 2 === 0,
+    (r, c) => c % 3 === 0,
+    (r, c) => (r + c) % 3 === 0,
+    (r, c) => ((r >> 1) + Math.floor(c / 3)) % 2 === 0,
+    (r, c) => ((r * c) % 2) + ((r * c) % 3) === 0,
+    (r, c) => (((r * c) % 2) + ((r * c) % 3)) % 2 === 0,
+    (r, c) => (((r + c) % 2) + ((r * c) % 3)) % 2 === 0,
+  ];
+  const FORMAT = Array.from({ length: 32 }, (_, v) => {
+    let d = v << 10;
+    for (let i = 14; i >= 10; i--) if ((d >> i) & 1) d ^= 0x537 << (i - 10);
+    return ((v << 10) | d) ^ 0x5412;
+  });
+  const ones = (x) => {
+    let n = 0;
+    for (; x; x &= x - 1) n++;
+    return n;
+  };
+
+  // ---------- Рид — Соломон: қате байттарды түзету ----------
+  const syndromes = (w, n) => Array.from({ length: n }, (_, i) => w.reduce((v, c) => mul(v, EXP[i]) ^ c, 0));
+  function fix(w, n) {
+    const S = syndromes(w, n);
+    if (S.every((x) => !x)) return w;
+    let C = [1], B = [1], L = 0, m = 1, b = 1;
+    for (let i = 0; i < n; i++) {
+      let d = S[i];
+      for (let j = 1; j <= L; j++) d ^= mul(C[j] || 0, S[i - j]);
+      if (!d) {
+        m++;
+        continue;
+      }
+      const T = C.slice(), k = mul(d, inv(b));
+      for (let j = 0; j < B.length; j++) C[j + m] = (C[j + m] || 0) ^ mul(k, B[j]);
+      for (let j = 0; j < C.length; j++) C[j] = C[j] || 0;
+      if (2 * L <= i) (L = i + 1 - L), (B = T), (b = d), (m = 1);
+      else m++;
+    }
+    if (2 * L > n) return null;
+    const at = (P, x) => P.reduceRight((v, c) => mul(v, x) ^ c, 0);
+    const O = Array.from({ length: L }, (_, i) => C.slice(0, i + 1).reduce((v, c, j) => v ^ mul(c, S[i - j]), 0));
+    const D = C.slice(1).map((c, i) => (i % 2 ? 0 : c)); // туындысы: тек тақ дәрежелері қалады
+    let found = 0;
+    for (let p = 0; p < w.length; p++) {
+      const x = EXP[(255 - p) % 255];
+      if (at(C, x)) continue;
+      const den = at(D, x);
+      if (!den) return null;
+      found++;
+      w[w.length - 1 - p] ^= mul(EXP[p], mul(at(O, x), inv(den)));
+    }
+    return found === L && syndromes(w, n).every((v) => !v) ? w : null;
+  }
+
+  // ---------- Матрица → мәтін ----------
+  function text(bytes, ver) {
+    let at = 0;
+    const left = () => bytes.length * 8 - at;
+    const bits = (n) => {
+      let v = 0;
+      for (; n > 0; n--, at++) v = v * 2 + ((bytes[at >> 3] >> (7 - (at & 7))) & 1);
+      return v;
+    };
+    const big = ver > 9;
+    const out = [];
+    while (left() >= 4) {
+      const mode = bits(4);
+      if (!mode) break;
+      if (mode === 7) {
+        const a = bits(8);
+        if (a & 128) bits(a & 64 ? 16 : 8);
+        continue;
+      }
+      if (![1, 2, 4].includes(mode)) return '';
+      let n = bits(mode === 4 ? (big ? 16 : 8) : mode === 2 ? (big ? 11 : 9) : big ? 12 : 10);
+      if (mode === 4) {
+        if (left() < n * 8) return '';
+        const b = new Uint8Array(n);
+        for (let i = 0; i < n; i++) b[i] = bits(8);
+        out.push(new TextDecoder().decode(b));
+      } else if (mode === 1) {
+        for (; n > 0; n -= 3) out.push(String(bits(n > 2 ? 10 : n === 2 ? 7 : 4)).padStart(Math.min(3, n), '0'));
+      } else {
+        const A = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:';
+        for (; n > 1; n -= 2) {
+          const v = bits(11);
+          out.push((A[Math.floor(v / 45)] || '') + A[v % 45]);
+        }
+        if (n) out.push(A[bits(6)] || '');
+      }
+    }
+    return out.join('');
+  }
+  function decode(bit, N) {
+    const ver = (N - 17) / 4;
+    const P1 = [[8, 0], [8, 1], [8, 2], [8, 3], [8, 4], [8, 5], [8, 7], [8, 8], [7, 8], [5, 8], [4, 8], [3, 8], [2, 8], [1, 8], [0, 8]];
+    const P2 = P1.map((_, i) => (i < 7 ? [N - 1 - i, 8] : [8, N - 15 + i]));
+    let best = [4, 0];
+    for (const P of [P1, P2]) {
+      const f = P.reduce((v, [r, c]) => (v << 1) | bit(r, c), 0);
+      FORMAT.forEach((x, i) => {
+        const d = ones(x ^ f);
+        if (d < best[0]) best = [d, i];
+      });
+    }
+    if (best[0] > 3) return '';
+    const lv = LEVEL[best[1] >> 3], mask = MASK[best[1] & 7];
+    // Қызметтік модульдер: дерек емес жерлер
+    const al = ver > 1 ? [6, ...ALIGN[ver - 1]] : [];
+    const busy = (r, c) => {
+      if ((r < 9 && c < 9) || (r < 9 && c >= N - 8) || (r >= N - 8 && c < 9) || r === 6 || c === 6) return true;
+      if (ver > 6 && ((r < 6 && c >= N - 11) || (c < 6 && r >= N - 11))) return true;
+      for (const y of al) for (const x of al) if (Math.abs(r - y) < 3 && Math.abs(c - x) < 3 && !(y === 6 && (x === 6 || x === N - 7)) && !(x === 6 && y === N - 7)) return true;
+      return false;
+    };
+    const words = new Uint8Array(TOTAL[ver - 1]);
+    let k = 0, up = true;
+    for (let c = N - 1; c > 0; c -= 2, up = !up) {
+      if (c === 6) c--;
+      for (let i = 0; i < N; i++) {
+        const r = up ? N - 1 - i : i;
+        for (const x of [c, c - 1]) {
+          if (busy(r, x)) continue;
+          if (k < words.length * 8 && bit(r, x) ^ (mask(r, x) ? 1 : 0)) words[k >> 3] |= 128 >> (k & 7);
+          k++;
+        }
+      }
+    }
+    const ec = PER[lv][ver - 1], nb = NUM[lv][ver - 1], short = Math.floor(words.length / nb), long = words.length % nb;
+    const blocks = Array.from({ length: nb }, (_, i) => ({ d: [], e: [], n: short - ec + (i >= nb - long ? 1 : 0) }));
+    let at = 0;
+    for (let i = 0; i <= short - ec; i++) for (const b of blocks) if (i < b.n) b.d.push(words[at++]);
+    for (let i = 0; i < ec; i++) for (const b of blocks) b.e.push(words[at++]);
+    const data = [];
+    for (const b of blocks) {
+      const w = fix([...b.d, ...b.e], ec);
+      if (!w) return '';
+      data.push(...w.slice(0, b.n));
+    }
+    return text(data, ver);
+  }
+
+  // ---------- Кадр ----------
+  /** Төрт нүкте бойынша проекция: модуль координатасы → пиксель */
+  function plane(from, to) {
+    const A = [];
+    from.forEach(([x, y], i) => {
+      const [X, Y] = to[i];
+      A.push([x, y, 1, 0, 0, 0, -x * X, -y * X, X], [0, 0, 0, x, y, 1, -x * Y, -y * Y, Y]);
+    });
+    for (let i = 0; i < 8; i++) {
+      let p = i;
+      for (let r = i + 1; r < 8; r++) if (Math.abs(A[r][i]) > Math.abs(A[p][i])) p = r;
+      if (Math.abs(A[p][i]) < 1e-9) return null;
+      [A[i], A[p]] = [A[p], A[i]];
+      for (let r = 0; r < 8; r++) {
+        if (r === i) continue;
+        const f = A[r][i] / A[i][i];
+        if (f) for (let c = i; c < 9; c++) A[r][c] -= f * A[i][c];
+      }
+    }
+    const h = A.map((row, i) => row[8] / row[i]);
+    return (x, y) => {
+      const w = h[6] * x + h[7] * y + 1;
+      return [(h[0] * x + h[1] * y + h[2]) / w, (h[3] * x + h[4] * y + h[5]) / w];
+    };
+  }
+  let sum = new Float64Array(0), dark = new Uint8Array(0), gray = new Uint8Array(0);
+  /** Қара-ақ: пиксель айналасының орташасынан қара ма. Көлеңке мен жарық бір кадрда болса да оқылады */
+  function binary(W, H, win, k) {
+    const S = W + 1;
+    if (sum.length < S * (H + 1)) sum = new Float64Array(S * (H + 1));
+    for (let y = 0; y < H; y++) {
+      let row = 0;
+      for (let x = 0; x < W; x++) sum[(y + 1) * S + x + 1] = sum[y * S + x + 1] + (row += gray[y * W + x]);
+    }
+    for (let y = 0; y < H; y++) {
+      const a = Math.max(0, y - win), b = Math.min(H, y + win + 1);
+      for (let x = 0; x < W; x++) {
+        const l = Math.max(0, x - win), r = Math.min(W, x + win + 1);
+        const m = (sum[b * S + r] - sum[a * S + r] - sum[b * S + l] + sum[a * S + l]) / ((b - a) * (r - l));
+        dark[y * W + x] = gray[y * W + x] < m * k ? 1 : 0;
+      }
+    }
+  }
+  function search(W, H) {
+    const is = (x, y) => (x >= 0 && y >= 0 && x < W && y < H ? dark[(y | 0) * W + (x | 0)] : 0);
+    const ratio = (n) => {
+      const t = n[0] + n[1] + n[2] + n[3] + n[4], m = t / 7, v = m * 0.62;
+      return t >= 7 && n.every(Boolean) && Math.abs(n[0] - m) < v && Math.abs(n[1] - m) < v && Math.abs(n[2] - 3 * m) < 2.2 * v && Math.abs(n[3] - m) < v && Math.abs(n[4] - m) < v;
+    };
+    /** (x, y) қара ортадан екі жаққа: 1:1:3:1:1 болса → [ортасының ығысуы, 7 модульдің ұзындығы] */
+    const cross = (x, y, dx, dy, max) => {
+      const n = [0, 0, 0, 0, 0];
+      const walk = (s) => {
+        let i = s > 0 ? 1 : 0;
+        for (const [k, want] of [[2, 1], [2 + s, 0], [2 + 2 * s, 1]]) {
+          let got = 0;
+          for (; is(x + dx * s * i, y + dy * s * i) === want && got <= max; i++) got++;
+          n[k] += got;
+          if (!got && k !== 2) return 0;
+          if (k === 2) (s > 0 ? (n.r = got) : (n.l = got));
+        }
+        return 1;
+      };
+      if (!is(x, y) || !walk(-1) || !walk(1) || !ratio(n)) return null;
+      return [(n.r - n.l + 1) / 2, n[0] + n[1] + n[2] + n[3] + n[4]];
+    };
+    const list = [];
+    for (let y = 1; y < H; y += 2) {
+      const n = [0, 0, 0, 0, 0];
+      let v = 0, run = 0;
+      for (let x = 0; x <= W; x++) {
+        const d = x < W ? dark[y * W + x] : 2;
+        if (d === v) {
+          run++;
+          continue;
+        }
+        n.shift();
+        n.push(run);
+        if (v === 1 && ratio(n)) {
+          const cx = x - n[4] - n[3] - n[2] / 2, t = n[0] + n[1] + n[2] + n[3] + n[4];
+          const a = cross(Math.floor(cx), y, 0, 1, t);
+          if (a && a[1] < t * 2.4 && a[1] > t / 2.4) {
+            const cy = y + a[0], b = cross(Math.floor(cx), Math.floor(cy), 1, 0, t);
+            if (b) {
+              const X = Math.floor(cx) + b[0], m = (a[1] + b[1]) / 14;
+              const near = list.find((p) => Math.abs(p.x - X) < p.m * 2 && Math.abs(p.y - cy) < p.m * 2);
+              if (near) (near.x = (near.x * near.n + X) / (near.n + 1)), (near.y = (near.y * near.n + cy) / (near.n + 1)), (near.m = (near.m * near.n + m) / (near.n + 1)), near.n++;
+              else list.push({ x: X, y: cy, m, n: 1 });
+            }
+          }
+        }
+        v = d;
+        run = 1;
+      }
+    }
+    if (list.length < 3) return '';
+    const P = list.sort((a, b) => b.n - a.n).slice(0, 14);
+    const len = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+    const sets = [];
+    for (let i = 0; i < P.length; i++)
+      for (let j = i + 1; j < P.length; j++)
+        for (let k = j + 1; k < P.length; k++) {
+          const T = [P[i], P[j], P[k]], ms = T.map((p) => p.m);
+          if (Math.max(...ms) > Math.min(...ms) * 2) continue;
+          // Тік бұрышы — сол жақ жоғарғысы: оған қарсы қабырға ең ұзыны
+          const s = [[len(T[1], T[2]), 0], [len(T[0], T[2]), 1], [len(T[0], T[1]), 2]].sort((a, b) => b[0] - a[0]);
+          const [c, a, b] = s.map((x) => x[0]);
+          if (b < Math.max(...ms) * 8.5 || a > b * 1.8) continue;
+          const err = Math.abs(c * c - a * a - b * b) / (c * c) + Math.abs(a - b) / a;
+          if (err > 0.75) continue;
+          const o = T[s[0][1]], [p, q] = T.filter((x) => x !== o);
+          const right = (p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x) > 0;
+          sets.push({ err: err - (T[0].n + T[1].n + T[2].n) / 400, o, r: right ? p : q, d: right ? q : p });
+        }
+    sets.sort((a, b) => a.err - b.err);
+    for (const { o, r, d } of sets.slice(0, 8)) {
+      // Модульдің өлшемі: бұрыштағы белгінің қабырға бойымен алынған ұзындығы
+      const along = (a, b) => {
+        const l = len(a, b), t = cross(a.x, a.y, (b.x - a.x) / l, (b.y - a.y) / l, a.m * 12);
+        return t ? l / (t[1] / 7) : 0;
+      };
+      const e = [along(o, r), along(o, d), along(r, o), along(d, o)].filter(Boolean);
+      const est = (e.length ? e.reduce((x, y) => x + y) / e.length : (len(o, r) + len(o, d)) / 2 / o.m) + 7;
+      const sizes = Array.from({ length: 10 }, (_, i) => 21 + 4 * i).sort((x, y) => Math.abs(x - est) - Math.abs(y - est)).slice(0, 3);
+      // Төртінші бұрышы: оң жақ белгінің сыртқы қырымен астыңғысының төменгі қыры қиылысатын жер (көлбеу кадрда да дұрыс)
+      const unit = (a, b) => [(b.x - a.x) / len(a, b), (b.y - a.y) / len(a, b)];
+      const side = (p, u, v) => {
+        const mu = cross(p.x, p.y, u[0], u[1], p.m * 12), mv = cross(p.x, p.y, v[0], v[1], p.m * 12);
+        if (!mu || !mv) return null;
+        const a = mu[1] / 7, b = mv[1] / 7, pts = [];
+        for (let t = -2.6; t < 2.7; t += 0.4) {
+          const x = p.x + v[0] * b * t, y = p.y + v[1] * b * t;
+          let s = 4.8 * a;
+          if (is(x + u[0] * s, y + u[1] * s)) continue;
+          while (s > a && !is(x + u[0] * s, y + u[1] * s)) s -= 0.25;
+          if (s > a * 2.4) pts.push([t * b, s]);
+        }
+        // Түзу: шығып тұрған нүктелерді алып тастап, қайта есептейміз
+        let L = pts, k = 0, c = 0;
+        for (let i = 0; i < 3 && L.length > 3; i++) {
+          const mx = L.reduce((q, e) => q + e[0], 0) / L.length, my = L.reduce((q, e) => q + e[1], 0) / L.length;
+          const d = L.reduce((q, e) => q + (e[0] - mx) ** 2, 0);
+          k = d ? L.reduce((q, e) => q + (e[0] - mx) * (e[1] - my), 0) / d : 0;
+          c = my - k * mx;
+          L = pts.filter((e) => Math.abs(e[1] - k * e[0] - c) < Math.max(1.2, a * 0.3));
+        }
+        if (L.length < 4) return null;
+        return [[p.x + u[0] * c, p.y + u[1] * c], [v[0] + u[0] * k, v[1] + u[1] * k]]; // нүктесі мен бағыты
+      };
+      const U = unit(o, r), V = unit(o, d), e1 = side(r, U, V), e2 = side(d, V, U);
+      let end = null;
+      if (e1 && e2) {
+        const [[x1, y1], [a1, b1]] = e1, [[x2, y2], [a2, b2]] = e2, z = a1 * b2 - b1 * a2;
+        if (Math.abs(z) > 0.2) {
+          const t = ((x2 - x1) * b2 - (y2 - y1) * a2) / z;
+          end = [x1 + a1 * t, y1 + b1 * t];
+        }
+      }
+      for (const N of sizes) {
+        const base = [[3.5, 3.5], [N - 3.5, 3.5], [3.5, N - 3.5]], px = [[o.x, o.y], [r.x, r.y], [d.x, d.y]];
+        const ends = [];
+        if (end) ends.push([[N, N], end]);
+        ends.push([[N - 3.5, N - 3.5], [r.x + d.x - o.x, r.y + d.y - o.y]]);
+        if (N > 21) {
+          // Төменгі оң жақтағы кіші белгі: табылса, төртінші нүкте содан алынады
+          for (const [m, q] of ends.slice()) {
+            const f = plane([...base, m], [...px, q]);
+            if (!f) continue;
+            const g = f(N - 6.5, N - 6.5), gu = f(N - 5.5, N - 6.5), gv = f(N - 6.5, N - 5.5);
+            const ux = gu[0] - g[0], uy = gu[1] - g[1], vx = gv[0] - g[0], vy = gv[1] - g[1];
+            let top = 0, hits = [];
+            for (let a = -4; a <= 4; a += 0.5)
+              for (let b = -4; b <= 4; b += 0.5) {
+                const x = g[0] + a * ux + b * vx, y = g[1] + a * uy + b * vy;
+                let s = 0;
+                for (let i = -2; i < 3; i++) for (let j = -2; j < 3; j++) s += is(x + i * ux + j * vx, y + i * uy + j * vy) === (Math.max(Math.abs(i), Math.abs(j)) !== 1 ? 1 : 0) ? 1 : 0;
+                if (s > top) (top = s), (hits = []);
+                if (s === top) hits.push([x, y, Math.hypot(a, b)]);
+              }
+            if (top < 21) continue;
+            const c = hits.sort((x, y) => x[2] - y[2])[0], w = Math.hypot(ux, uy) * 1.3;
+            const l = hits.filter((h) => Math.hypot(h[0] - c[0], h[1] - c[1]) < w);
+            ends.unshift([[N - 6.5, N - 6.5], [l.reduce((s, h) => s + h[0], 0) / l.length, l.reduce((s, h) => s + h[1], 0) / l.length]]);
+          }
+        }
+        for (const [m, q] of ends) {
+          const f = plane([...base, m], [...px, q]);
+          if (!f) continue;
+          const M = new Uint8Array(N * N);
+          for (let y = 0; y < N; y++)
+            for (let x = 0; x < N; x++) {
+              let s = 0;
+              for (const [i, j] of [[0.5, 0.5], [0.32, 0.5], [0.68, 0.5], [0.5, 0.32], [0.5, 0.68]]) {
+                const [X, Y] = f(x + i, y + j);
+                s += is(X, Y);
+              }
+              M[y * N + x] = s > 2 ? 1 : 0;
+            }
+          const t = decode((y, x) => M[y * N + x], N);
+          if (t) return t;
+        }
+      }
+    }
+    return '';
+  }
+  return function read(px, W, H) {
+    if (gray.length < W * H) (gray = new Uint8Array(W * H)), (dark = new Uint8Array(W * H));
+    for (let i = 0, j = 0; i < W * H; i++, j += 4) gray[i] = (px[j] * 77 + px[j + 1] * 150 + px[j + 2] * 29) >> 8;
+    const S = Math.min(W, H);
+    for (const [win, k] of [[S >> 3, 0.92], [S >> 5, 0.95]]) {
+      binary(W, H, Math.max(8, win), k);
+      const t = search(W, H);
+      if (t) return t;
+    }
+    return '';
+  };
+}
+  const canScan = !!navigator.mediaDevices?.getUserMedia;
+  const camWhy = (e) => (e?.name === 'NotAllowedError' ? 'Камера запрещена. Разреши её для iMag в настройках телефона и нажми кнопку ещё раз' : e?.name === 'NotFoundError' ? 'Камера не найдена' : 'Камера не открылась. Закрой другие приложения с камерой и попробуй ещё раз');
+  /** Android-та дайын сканер бар, iPhone-да жоқ: онда өзіміздікі (qrReader), ол тек QR оқиды */
+  async function reader() {
+    try {
+      const all = await BarcodeDetector.getSupportedFormats();
+      if (all.includes('qr_code')) {
+        const det = new BarcodeDetector({ formats: ['qr_code', 'data_matrix', 'code_128', 'code_39', 'ean_13', 'itf'].filter((f) => all.includes(f)) });
+        return { gap: 90, read: async (v) => (await det.detect(v))[0]?.rawValue || '' };
+      }
+    } catch (e) {
+      /* дайын сканер жоқ */
+    }
+    const qr = qrReader(), c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true });
+    let turn = 0;
+    return {
+      gap: 45,
+      read(v, fr) {
+        const W = v.videoWidth, H = v.videoHeight, a = v.getBoundingClientRect(), b = fr.getBoundingClientRect();
+        if (!W || !a.width) return '';
+        // Рамканың кадрдағы орны (видео терезені толық жабады, артығы кесіледі)
+        const k = Math.max(a.width / W, a.height / H);
+        // Кезекпен: бүкіл рамка және оның ортасы жақыннан — ұсақ код үшін
+        const s = Math.min(W, H, ((b.width * 1.3) / k) * (turn++ % 2 ? 0.5 : 1)), n = Math.min(640, Math.round(s));
+        const at = (p, l) => Math.max(0, Math.min(l - s, p - s / 2));
+        c.width = c.height = n;
+        x.drawImage(v, at((b.x + b.width / 2 - a.x + (W * k - a.width) / 2) / k, W), at((b.y + b.height / 2 - a.y + (H * k - a.height) / 2) / k, H), s, s, 0, 0, n, n);
+        return qr(x.getImageData(0, 0, n, n).data, n, n);
+      },
+    };
+  }
+  /** host ішінде <video> мен .fr бар. on(мәтін) → true болса, тоқтайды. Қайтаратыны — камераны сөндіру */
+  function camera(host, on, fail) {
+    const v = host.querySelector('video'), fr = host.querySelector('.fr');
+    let st = null, over = false, run = 0;
+    const halt = () => (run++, st?.getTracks().forEach((t) => t.stop()), (st = null));
+    const again = () => over || (document.hidden ? halt() : st || go()); // жиналып тұрғанда iPhone камераны үзеді
+    const off = () => {
+      over = true;
+      halt();
+      document.removeEventListener('visibilitychange', again);
+    };
+    function toggle(sel, can, set) {
+      const b = host.querySelector(sel);
+      if (!b || !can) return;
+      b.hidden = false;
+      b.setAttribute('aria-pressed', false);
+      b.onclick = () => {
+        const x = b.getAttribute('aria-pressed') !== 'true';
+        st?.getVideoTracks()[0].applyConstraints({ advanced: [set(x)] }).then(() => b.setAttribute('aria-pressed', x), () => {});
+      };
+    }
+    async function go() {
+      const my = ++run;
+      try {
+        const rd = await reader();
+        const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+        if (my !== run) return s.getTracks().forEach((t) => t.stop());
+        v.srcObject = st = s;
+        await v.play();
+        host.classList.add('on');
+        const can = s.getVideoTracks()[0].getCapabilities?.() || {};
+        toggle('[data-t]', can.torch, (x) => ({ torch: x }));
+        toggle('[data-z]', can.zoom?.max >= 2, (x) => ({ zoom: x ? 2 : Math.max(1, can.zoom.min || 1) }));
+        while (my === run) {
+          let t = '';
+          try {
+            t = await rd.read(v, fr);
+          } catch (e) {
+            /* кадр әлі дайын емес */
+          }
+          if (my !== run) return;
+          if (t && on(t)) return navigator.vibrate?.(35);
+          await new Promise((r) => setTimeout(r, t ? 700 : rd.gap));
+        }
+      } catch (e) {
+        if (my === run) halt(), fail(e);
+      }
+    }
+    document.addEventListener('visibilitychange', again);
+    go();
+    return off;
+  }
   let stop = null;
   addEventListener('popstate', (e) => stop && (e.stopImmediatePropagation(), stop()));
   function scan(title) {
     return new Promise((ok) => {
       const el = document.createElement('div');
       el.className = 'cam';
-      el.innerHTML = '<video playsinline muted></video><div class="fr"></div><p></p><div class="bt"><button data-t hidden aria-pressed="false">Фонарик</button><button data-x>Закрыть</button></div>';
+      el.innerHTML = '<video playsinline muted></video><div class="fr"></div><p></p><div class="bt"><button data-z hidden aria-pressed="false">2×</button><button data-t hidden aria-pressed="false">Фонарик</button><button data-x>Закрыть</button></div>';
       el.querySelector('p').textContent = title;
       document.body.append(el);
       history.pushState({ scan: 1 }, '');
-      const v = el.querySelector('video');
-      let st = null, over = false;
+      let over = false;
       const end = (val) => {
         if (over) return;
         over = true;
         stop = null;
-        st?.getTracks().forEach((t) => t.stop());
+        off();
         el.remove();
         ok(val);
       };
@@ -330,32 +818,10 @@ async function phoneKeys(key) {
         // «Артқа» тарихындағы қосымша қадамды алып тастаймыз да, нәтижені содан кейін береміз
         stop = () => end(val);
         history.back();
+        return true;
       };
+      const off = camera(el, leave, (e) => (el.querySelector('p').textContent = camWhy(e)));
       el.querySelector('[data-x]').onclick = () => leave('');
-      (async () => {
-        const all = await BarcodeDetector.getSupportedFormats();
-        const det = new BarcodeDetector({ formats: ['qr_code', 'data_matrix', 'code_128', 'code_39', 'ean_13', 'itf'].filter((f) => all.includes(f)) });
-        st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
-        if (over) return st.getTracks().forEach((t) => t.stop());
-        v.srcObject = st;
-        await v.play();
-        const tr = st.getVideoTracks()[0], b = el.querySelector('[data-t]');
-        if (tr.getCapabilities?.().torch) {
-          b.hidden = false;
-          b.onclick = () => {
-            const on = b.getAttribute('aria-pressed') !== 'true';
-            tr.applyConstraints({ advanced: [{ torch: on }] }).then(() => b.setAttribute('aria-pressed', on), () => {});
-          };
-        }
-        while (!over) {
-          const [c] = await det.detect(v).catch(() => []);
-          if (c?.rawValue && !over) return navigator.vibrate?.(35), leave(c.rawValue);
-          await new Promise((r) => setTimeout(r, 90));
-        }
-      })().catch((e) => {
-        if (over) return;
-        el.querySelector('p').textContent = e?.name === 'NotAllowedError' ? 'Разреши камеру для этой страницы в настройках браузера' : 'Камера не открылась';
-      });
     });
   }
 
@@ -365,23 +831,17 @@ async function phoneKeys(key) {
   function install() {
     if (ask1) return ask1.prompt(), (ask1 = null);
     const el = document.createElement('div');
-    if (iOS) {
-      // iPhone экрандағы белгішеге бөлек қойма береді: кілт сілтемемен бірге сақталады
-      document.querySelector('link[rel="manifest"]')?.remove();
-      history.replaceState(history.state, '', '#k=' + key);
-    }
     el.className = 'cam';
     el.style.cssText = 'background:rgba(5,12,24,.92);display:grid;place-content:center;padding:28px;gap:20px;text-align:center';
-    el.innerHTML = `<b style="font-size:23px;line-height:1.25">Иконка iMag на экране</b><span style="font-size:18px">${iOS ? 'Внизу Safari нажми «Поделиться», затем «На экран „Домой“»' : 'Открой меню браузера ⋮ и выбери «Добавить на главный экран»'}</span><button>Понятно</button>`;
+    el.innerHTML = `<b style="font-size:23px;line-height:1.25">Иконка iMag на экране</b><span style="font-size:18px">${iOS ? 'Внизу Safari нажми «Поделиться», затем «На экран „Домой“». Открой иконку и отсканируй в ней новый QR с компьютера' : 'Открой меню браузера ⋮ и выбери «Добавить на главный экран»'}</span><button>Понятно</button>`;
     el.querySelector('button').onclick = () => el.remove();
     document.body.append(el);
   }
 
   const h = location.hash.slice(1), why = sessionStorage.getItem('imag.why');
   sessionStorage.removeItem('imag.why');
-  if (h.startsWith('k=') && isKey(h.slice(2)) && !store.get('key')) store.set('key', h.slice(2));
   if (!crypto.subtle || !window.DecompressionStream) hi('<h1>Обнови браузер</h1><p>Для iMag нужен Chrome на Android или Safari на iPhone (iOS 16.4 и новее)</p>');
-  else if (isKey(h)) pairWith(h);
+  else if (isKey(h)) iOS && !alone ? inSafari(h) : pairWith(h);
   else if (isKey(store.get('key'))) start();
   else welcome(why || '');
 })();
