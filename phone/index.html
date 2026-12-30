@@ -33,6 +33,10 @@ body{margin:0;background:var(--b);color:var(--t);font:400 17px/1.45 system-ui,-a
 .go{height:5px;border-radius:3px;background:var(--s);overflow:hidden}.go i{display:block;height:100%;width:38%;background:var(--a);border-radius:3px;animation:g 1.15s ease-in-out infinite}
 @keyframes g{from{transform:translateX(-100%)}to{transform:translateX(270%)}}
 .hi .tip{padding:14px 16px;border-radius:17px;background:var(--s);color:var(--t);font-size:15.5px}
+.hi form{display:grid;gap:14px}
+.hi label{display:grid;gap:6px;font-weight:600;color:var(--m);font-size:15px}
+.hi input{height:56px;border-radius:16px;border:1.5px solid var(--s);background:var(--c);color:var(--t);font-size:19px;padding:0 16px;outline:0;width:100%}
+.hi input:focus{border-color:var(--a)}
 .cam{position:fixed;inset:0;z-index:60;background:#000;color:#fff}
 .cam video,.eye video{width:100%;height:100%;object-fit:cover;display:block}
 .cam .fr{position:absolute;left:50%;top:44%;width:min(74vw,320px);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:28px;box-shadow:0 0 0 100vmax rgba(0,0,0,.45);border:3px solid #fff}
@@ -52,7 +56,7 @@ body{margin:0;background:var(--b);color:var(--t);font:400 17px/1.45 system-ui,-a
 // этого телефона. Страница собирается командой tools/build-phone.py, вручную не правится.
 (() => {
   'use strict';
-  const C = {"url": "https://stwqasbpoegwzpgcplqk.supabase.co", "key": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN0d3Fhc2Jwb2Vnd3pwZ2NwbHFrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTMyMDE5MzgsImV4cCI6MjEwODc3NzkzOH0.O-cjMlX6uooFAtDBovYNw4-wZVcaz4HPj-vKuu92izM"};
+  const C = {"url": "https://stwqasbpoegwzpgcplqk.supabase.co", "key": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN0d3Fhc2Jwb2Vnd3pwZ2NwbHFrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTMyMDE5MzgsImV4cCI6MjEwODc3NzkzOH0.O-cjMlX6uooFAtDBovYNw4-wZVcaz4HPj-vKuu92izM", "dom": "mager.app"};
   async function ffUnpack(s) {
   const b = Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
   return JSON.parse(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
@@ -165,8 +169,10 @@ async function phoneKeys(key) {
     eyeOff?.();
     hi(`<h1>${canScan ? 'Наведи камеру на QR' : 'Подключи телефон к iMag'}</h1><p>На компьютере открой iMag и нажми «📱 Телефон»: QR появится там</p>
       ${bad ? `<p class="bad" role="alert">${bad}</p>` : ''}
+      <button class="q" data-adm>Я администратор</button>
       ${canScan ? '<div class="eye"><video playsinline muted></video><div class="fr"></div><button data-on>Включить камеру</button><div class="bt"><button data-z hidden aria-pressed="false">2×</button><button data-t hidden aria-pressed="false">Фонарик</button></div></div>' : '<p>Потом наведи на QR обычную камеру телефона и открой ссылку</p>'}
       ${iOS && !alone ? '<p class="tip">Чтобы iMag открывался иконкой: внизу Safari «Поделиться», затем «На экран „Домой“». Дальше открой иконку и отсканируй QR уже в ней</p>' : ''}`);
+    root.querySelector('[data-adm]')?.addEventListener('click', () => adminGate(''));
     const el = root.querySelector('.eye');
     if (!el) return;
     const on = () => {
@@ -838,9 +844,87 @@ async function phoneKeys(key) {
     document.body.append(el);
   }
 
+  // ---------- Әкімшінің кіруі (ID + пароль): телефоннан аккаунт басқару (v0.29.1) ----------
+  let asess = null, me = null;
+  const adev = () => { let d = store.get('adev'); if (!d) { d = rnd() + rnd(); store.set('adev', d); } return d; };
+  const adevLabel = () => (iOS ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Android' : 'телефон') + ' · админ';
+  async function aHttp(path, body) {
+    const r = await fetch(C.url + path, { method: 'POST', headers: { apikey: C.key, Authorization: 'Bearer ' + (asess?.access_token || C.key), 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    let d = null; try { d = await r.json(); } catch (e) {}
+    return { ok: r.ok, status: r.status, d };
+  }
+  async function aToken() {
+    if (!asess) return null;
+    if (Date.now() < asess.exp) return asess.access_token;
+    const r = await aHttp('/auth/v1/token?grant_type=refresh_token', { refresh_token: asess.refresh_token });
+    if (!r.ok) { asess = null; store.set('asess', null); return null; }
+    asess = { access_token: r.d.access_token, refresh_token: r.d.refresh_token, exp: Date.now() + (r.d.expires_in - 60) * 1000 };
+    store.set('asess', asess); return asess.access_token;
+  }
+  async function aCall(path, body) {
+    const t = await aToken(); if (!t) throw new Error('Сессия закончилась, войди снова');
+    const r = await fetch(C.url + path, { method: 'POST', headers: { apikey: C.key, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+    let d = null; try { d = await r.json(); } catch (e) {}
+    if (!r.ok) throw new Error((d && (d.message || d.error)) || ('Ошибка ' + r.status));
+    return d;
+  }
+  function adminGate(bad) {
+    store.set('admode', 1);
+    hi(`<h1>Вход администратора</h1><form id="af" autocomplete="off"><label>ID<input name="id" inputmode="numeric" required></label><label>Пароль<input name="pw" type="password" required></label>${bad ? `<p class="bad" role="alert">${bad}</p>` : ''}<button>Войти</button></form><button class="q" data-emp>Это телефон сотрудника</button>`);
+    root.querySelector('[data-emp]').onclick = () => { store.set('admode', null); welcome(); };
+    const f = root.querySelector('#af');
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const b = f.querySelector('button'); b.disabled = true; b.textContent = 'Проверяю…';
+      try {
+        const r = await aHttp('/auth/v1/token?grant_type=password', { email: f.id.value.trim() + '@' + C.dom, password: f.pw.value });
+        if (!r.ok) return adminGate(r.status === 400 ? 'Неверный ID или пароль' : 'Нет связи. Проверь интернет');
+        asess = { access_token: r.d.access_token, refresh_token: r.d.refresh_token, exp: Date.now() + (r.d.expires_in - 60) * 1000 };
+        store.set('asess', asess);
+        await adminStart();
+      } catch (err) { adminGate('Нет связи. Проверь интернет'); }
+    };
+  }
+  async function adminStart() {
+    asess = asess || store.get('asess');
+    if (!asess) return adminGate('');
+    busy('Загружаю…', 'Это займёт пару секунд');
+    let hi1, app;
+    try {
+      hi1 = await aCall('/rest/v1/rpc/phone_admin_hello', { p_device: adev(), p_label: adevLabel() });
+      if (!hi1 || !hi1.ok) { store.set('asess', null); asess = null; return adminGate('Этот аккаунт — не администратор'); }
+      app = await aCall('/functions/v1/bundle', { app: 'phone-admin' });
+    } catch (err) {
+      if (/Сессия|войди/.test(err.message)) { store.set('asess', null); asess = null; return adminGate(''); }
+      return hi(`<h1>Не загрузилось</h1><p>${err.message}</p><button data-r>Повторить</button><button class="q" data-o>Выйти</button>`, {}), root.querySelector('[data-r]').onclick = () => adminStart(), root.querySelector('[data-o]').onclick = adminOut;
+    }
+    me = { owner: !!hi1.owner, login_id: hi1.login_id, name: hi1.name || '', lang: store.get('lang') || 'ru', v: app.version, till: 0 };
+    adminRun(app);
+  }
+  function adminRun(app) {
+    if (ran) return; ran = true;
+    const st = document.createElement('style'); st.textContent = app.css; document.head.append(st);
+    root.innerHTML = '';
+    const api = (path, body) => aCall(path, body);
+    (0, eval)('(' + app.js + ')')({
+      store, me, now: () => Date.now(), v: me.v, till: () => me.till, agents: JSON.parse(app.agents || '[]'),
+      rpc: (name, args) => api('/rest/v1/rpc/' + name, args || {}),
+      fn: (name, body) => api('/functions/v1/' + name, body || {}),
+      install: alone ? null : install,
+      pult: () => { store.set('admode', null); location.hash = ''; location.reload(); },
+      leave: adminOut,
+    });
+  }
+  function adminOut() {
+    store.set('asess', null); store.set('admode', null); asess = null;
+    if (ran) return location.reload();
+    welcome();
+  }
+
   const h = location.hash.slice(1), why = sessionStorage.getItem('imag.why');
   sessionStorage.removeItem('imag.why');
   if (!crypto.subtle || !window.DecompressionStream) hi('<h1>Обнови браузер</h1><p>Для iMag нужен Chrome на Android или Safari на iPhone (iOS 16.4 и новее)</p>');
+  else if (h === 'admin' || store.get('admode')) adminStart();
   else if (isKey(h)) iOS && !alone ? inSafari(h) : pairWith(h);
   else if (isKey(store.get('key'))) start();
   else welcome(why || '');
